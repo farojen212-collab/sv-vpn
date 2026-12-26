@@ -149,10 +149,12 @@ flutter build apk --release --split-per-abi
    ```
 ۳. از این به بعد همه‌چیز خودکار است: ورک‌فلو `.github/workflows/release.yml`
    روی گیت‌هاب با همان کلید امضا (secret `TAKVPN_DEBUG_KEYSTORE_B64`) APKها را
-   می‌سازد، analyze و test را اجرا می‌کند، `update.json` را با SHA-256 و لینک‌های
-   همان تگ می‌سازد، GitHub Release را با سه APK و `update.json` منتشر می‌کند و
-   `update.json` شاخهٔ `main` را هم به‌روز می‌کند. (با `workflow_dispatch` هم
-   می‌توان دستی اجرا کرد.)
+   می‌سازد، analyze و test را اجرا می‌کند، اثر انگشت گواهی امضای هر سه APK را
+   بررسی می‌کند، `update.json` را با SHA-256 و لینک‌های همان تگ می‌سازد،
+   GitHub Release را با سه APK و `update.json` منتشر می‌کند و `update.json`
+   شاخهٔ `main` را هم به‌روز می‌کند. (با `workflow_dispatch` هم می‌توان دستی
+   اجرا کرد.) ورک‌فلو مسیر keystore را در `android/key.properties` (که در
+   `.gitignore` است) ثابت می‌کند تا Gradle هرگز کلید debug تازه نسازد.
 ۴. اگر می‌خواهی نسخه را دستی و از روی APKهای پوشهٔ `release/` منتشر کنی:
    ```powershell
    .\tool\make_update_json.ps1 -VersionName 1.3.0 -VersionCode 4 -Changelog "تغییرات این نسخه"

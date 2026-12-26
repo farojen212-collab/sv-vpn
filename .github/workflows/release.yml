@@ -56,13 +56,28 @@ jobs:
           KEYSTORE_B64: ${{ secrets.TAKVPN_DEBUG_KEYSTORE_B64 }}
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          if [ -n "${KEYSTORE_B64:-}" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-            echo "Restored the TakVPN signing keystore"
-          else
-            echo "::warning::TAKVPN_DEBUG_KEYSTORE_B64 secret is not set; a fresh debug key will be generated and in-place updates may fail the signature check"
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "::error::TAKVPN_DEBUG_KEYSTORE_B64 secret is not set; refusing to build an APK that cannot update in place"
+            exit 1
           fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          fingerprint=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey \
+            | awk '/SHA256:/ {print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "Signing certificate SHA-256: $fingerprint"
+          if [ "$fingerprint" != "aeff913700650aa7359b14fb7ce66dfaa797f64694dd3297a97da6e7ec69b954" ]; then
+            echo "::error::Unexpected signing certificate fingerprint: $fingerprint"
+            exit 1
+          fi
+          # Pin the keystore explicitly for the release build instead of relying
+          # on AGP's implicit default debug keystore lookup.
+          cat > android/key.properties <<EOF
+          storeFile=$HOME/.android/debug.keystore
+          storePassword=android
+          keyAlias=androiddebugkey
+          keyPassword=android
+          EOF
+          echo "Restored the TakVPN signing keystore and pinned it via android/key.properties"
 
       - name: Install dependencies
         run: |
@@ -79,6 +94,20 @@ jobs:
 
       - name: Build split release APKs
         run: flutter build apk --release --split-per-abi --no-pub
+
+      - name: Verify APK signing certificate
+        run: |
+          set -euo pipefail
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            echo "Verifying $apk"
+            "$apksigner" verify --print-certs "$apk" > /tmp/apksigner.out
+            cat /tmp/apksigner.out
+            if ! grep -qi "aeff913700650aa7359b14fb7ce66dfaa797f64694dd3297a97da6e7ec69b954" /tmp/apksigner.out; then
+              echo "::error::Signing certificate mismatch in $apk"
+              exit 1
+            fi
+          done
 
       - name: Prepare release assets and update.json
         env:
