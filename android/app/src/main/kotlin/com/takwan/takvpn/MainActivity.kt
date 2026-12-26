@@ -1,0 +1,323 @@
+package com.takwan.takvpn
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * Small native bridge used by the Dart side to detect and launch the official
+ * companion apps (Orbot, Lantern, Psiphon, Geph, Outline, Argo), open URLs,
+ * report the installed app version/ABI and install downloaded APK updates.
+ */
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.takwan.takvpn/native"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isInstalled" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        result.success(isPackageInstalled(pkg))
+                    }
+                    "openApp" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        val alt = call.argument<String>("altPackage")
+                        val fallback = call.argument<String>("fallbackPackage") ?: pkg
+                        result.success(openApp(pkg, alt, fallback))
+                    }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        result.success(openUrl(url))
+                    }
+                    "getAppVersion" -> result.success(getAppVersion())
+                    "getAbi" -> result.success(getAbi())
+                    "prepareUpdateFile" -> result.success(prepareUpdateFile())
+                    "canInstallPackages" -> result.success(canInstallPackages())
+                    "installUpdate" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val sha = call.argument<String>("sha256")
+                        result.success(installUpdate(path, sha))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return try {
+            packageManager.getPackageInfo(pkg, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun launchPackage(pkg: String): Boolean {
+        if (!isPackageInstalled(pkg)) return false
+        val intent = packageManager.getLaunchIntentForPackage(pkg)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        } ?: return false
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openStore(pkg: String): Boolean {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(market)
+            return true
+        } catch (_: ActivityNotFoundException) {
+            // Fall through to the web Play Store page.
+        } catch (_: Exception) {
+            return false
+        }
+        return try {
+            val web = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$pkg"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(web)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openApp(pkg: String, alt: String?, fallback: String): String {
+        if (launchPackage(pkg)) return "app"
+        if (!alt.isNullOrEmpty() && launchPackage(alt)) return "app"
+        return if (openStore(fallback)) "store" else "none"
+    }
+
+    private fun openUrl(url: String): Boolean {
+        if (url.isEmpty()) return false
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // --- App version / ABI -------------------------------------------------
+
+    @Suppress("DEPRECATION")
+    private fun rawVersionCode(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+
+    /**
+     * Flutter's `--split-per-abi` sets versionCode to `pubspecCode * 1000 + abi`
+     * (e.g. 3002 for 1.2.0+3 arm64-v8a), so strip the per-ABI offset before
+     * comparing with `update.json`.
+     */
+    private fun baseVersionCode(raw: Long): Long =
+        if (raw >= 1000L) raw / 1000L else raw
+
+    private fun getAppVersion(): Map<String, Any> {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val raw = rawVersionCode(info)
+            mapOf(
+                "versionCode" to baseVersionCode(raw).toInt(),
+                "rawVersionCode" to raw,
+                "versionName" to (info.versionName ?: ""),
+            )
+        } catch (_: Exception) {
+            mapOf("versionCode" to 0, "versionName" to "")
+        }
+    }
+
+    /** Primary ABI of this device restricted to ABIs the app is built for. */
+    private fun getAbi(): String {
+        val supported = Build.SUPPORTED_ABIS
+        val known = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        val primary = supported.firstOrNull()
+        if (primary != null && known.contains(primary)) return primary
+        for (abi in known) {
+            if (supported.contains(abi)) return abi
+        }
+        return primary ?: ""
+    }
+
+    // --- In-place APK update ----------------------------------------------
+
+    private fun prepareUpdateFile(): String? {
+        return try {
+            val dir = File(filesDir, "updates")
+            if (!dir.exists() && !dir.mkdirs()) return null
+            // Drop stale partial downloads from an earlier attempt.
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".part")) f.delete()
+            }
+            File(dir, "takvpn-update.apk").absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+
+    @Suppress("DEPRECATION")
+    private fun signatureDigests(info: PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val signatures: Array<Signature>? = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = info.signingInfo
+                when {
+                    signingInfo == null -> info.signatures
+                    signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners
+                    else -> signingInfo.signingCertificateHistory
+                }
+            } else {
+                info.signatures
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (signatures == null || signatures.isEmpty()) return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return signatures.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        }.toSet()
+    }
+
+    /**
+     * Verifies the downloaded APK (hash, package name, newer version, signer)
+     * and launches Android's package installer with a FileProvider URI.
+     *
+     * Returns: "started", "permission" (unknown-sources settings opened),
+     * "hash_mismatch", "invalid_apk", "not_newer", "signature_mismatch" or
+     * "error:…".
+     */
+    private fun installUpdate(path: String, expectedSha: String?): String {
+        if (path.isEmpty()) return "error:empty_path"
+        val file = File(path)
+        if (!file.exists() || !file.isFile || file.length() < 1024L) return "invalid_apk"
+
+        if (!expectedSha.isNullOrEmpty()) {
+            val actual = try {
+                sha256(file)
+            } catch (_: Exception) {
+                return "error:hash_read_failed"
+            }
+            if (!actual.equals(expectedSha.trim(), ignoreCase = true)) return "hash_mismatch"
+        }
+
+        val flags = signingFlags()
+        val archive = try {
+            packageManager.getPackageArchiveInfo(path, flags)
+        } catch (_: Exception) {
+            null
+        } ?: return "invalid_apk"
+        if (archive.packageName != packageName) return "invalid_apk"
+
+        val archiveRaw = rawVersionCode(archive)
+        val currentRaw = try {
+            rawVersionCode(packageManager.getPackageInfo(packageName, 0))
+        } catch (_: Exception) {
+            -1L
+        }
+        if (archiveRaw <= 0L || baseVersionCode(archiveRaw) <= baseVersionCode(currentRaw)) {
+            return "not_newer"
+        }
+
+        // A differently signed APK cannot update this install; catch it early
+        // with a clear status instead of letting the installer fail.
+        val archiveSigners = signatureDigests(archive)
+        if (archiveSigners.isNotEmpty()) {
+            val currentSigners = try {
+                signatureDigests(packageManager.getPackageInfo(packageName, flags))
+            } catch (_: Exception) {
+                emptySet()
+            }
+            if (currentSigners.isNotEmpty() && currentSigners.intersect(archiveSigners).isEmpty()) {
+                return "signature_mismatch"
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            return try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                "permission"
+            } catch (_: Exception) {
+                "error:permission_settings_unavailable"
+            }
+        }
+
+        return try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            "started"
+        } catch (e: Exception) {
+            "error:${e.javaClass.simpleName}"
+        }
+    }
+}

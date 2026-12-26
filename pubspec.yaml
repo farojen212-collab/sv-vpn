@@ -1,0 +1,42 @@
+name: takvpn
+description: "TakVPN - unified VPN client (sing-box, OpenVPN, Tor/Orbot, official apps)."
+publish_to: 'none'
+version: 1.2.0+3
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  sing_box: ^1.1.1
+  openvpn_flutter: ^2.0.2
+  file_picker: ^13.6.3
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  crypto: ^3.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# Selects the sing-box-lx core (adds XHTTP, AmneziaWG, VLESS encryption, etc.)
+sing_box:
+  core: lx
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700

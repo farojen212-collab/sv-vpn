@@ -1,0 +1,985 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sing_box/sing_box.dart';
+
+import '../utils/format.dart';
+import 'openvpn_controller.dart';
+
+/// A public source that publishes proxy share links collected from Telegram
+/// channels or other public aggregators.
+class FreeConfigSource {
+  const FreeConfigSource({
+    required this.id,
+    required this.title,
+    required this.urls,
+    this.maxBytes = 256 * 1024,
+    this.telegram = false,
+    this.optional = false,
+  });
+
+  final String id;
+  final String title;
+
+  /// Mirrors tried in order until one responds.
+  final List<String> urls;
+
+  /// Maximum body size read from the source. Plain-text sources are truncated
+  /// safely at a line boundary; base64 sources are only decoded when complete.
+  final int maxBytes;
+
+  /// Direct `t.me/s/<channel>` preview (blocked in Iran without a VPN).
+  final bool telegram;
+
+  /// Optional sources do not count as failures when unreachable.
+  final bool optional;
+}
+
+enum FreeSyncPhase { idle, fetching, testing, saving }
+
+/// Result of the last successful sync, persisted between launches.
+class FreeSyncSummary {
+  const FreeSyncSummary({
+    required this.working,
+    required this.tested,
+    required this.sourcesOk,
+    required this.sourcesTotal,
+    required this.candidates,
+    required this.timestamp,
+  });
+
+  final int working;
+  final int tested;
+  final int sourcesOk;
+  final int sourcesTotal;
+  final int candidates;
+  final DateTime timestamp;
+
+  Map<String, dynamic> toJson() => {
+        'working': working,
+        'tested': tested,
+        'sourcesOk': sourcesOk,
+        'sourcesTotal': sourcesTotal,
+        'candidates': candidates,
+        'timestamp': timestamp.millisecondsSinceEpoch,
+      };
+
+  factory FreeSyncSummary.fromJson(Map<String, dynamic> json) =>
+      FreeSyncSummary(
+        working: (json['working'] as num?)?.toInt() ?? 0,
+        tested: (json['tested'] as num?)?.toInt() ?? 0,
+        sourcesOk: (json['sourcesOk'] as num?)?.toInt() ?? 0,
+        sourcesTotal: (json['sourcesTotal'] as num?)?.toInt() ?? 0,
+        candidates: (json['candidates'] as num?)?.toInt() ?? 0,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(
+          (json['timestamp'] as num?)?.toInt() ?? 0,
+        ),
+      );
+}
+
+class FreeSyncOutcome {
+  const FreeSyncOutcome({
+    required this.success,
+    required this.message,
+    this.cancelled = false,
+    this.working = 0,
+    this.tested = 0,
+    this.sourcesOk = 0,
+    this.sourcesTotal = 0,
+  });
+
+  final bool success;
+  final bool cancelled;
+  final String message;
+  final int working;
+  final int tested;
+  final int sourcesOk;
+  final int sourcesTotal;
+}
+
+/// Fetches public proxy configs (collected from Telegram channels by public
+/// aggregators), tests every candidate with a real HTTP request through the
+/// proxy and keeps only the fastest working ones in a dedicated group.
+class FreeConfigsService extends ChangeNotifier {
+  FreeConfigsService({
+    required this.openvpn,
+    required this.onServersChanged,
+  });
+
+  /// Marker stored in [SingBoxServerConfig.subscriptionId] for configs managed
+  /// by this service (it is not a real subscription).
+  static const subscriptionId = 'free-telegram';
+
+  static const _prefsLastSync = 'free_configs_last_sync_ms';
+  static const _prefsLastAttempt = 'free_configs_last_attempt_ms';
+  static const _prefsSummary = 'free_configs_summary';
+  static const _prefsAuto = 'free_configs_auto';
+
+  static const syncInterval = Duration(hours: 24);
+  static const _retryDelay = Duration(minutes: 30);
+  static const maxCandidates = 64;
+  static const targetWorking = 20;
+  static const maxKeep = 20;
+
+  final OpenVpnController openvpn;
+  final VoidCallback onServersChanged;
+  final _singBox = SingBox.instance;
+  final _random = Random();
+
+  /// Public sources. Most are GitHub repositories whose workflows scrape
+  /// Telegram channels every few minutes; the `t.me/s/...` entries fetch a few
+  /// channels directly when Telegram is reachable.
+  static const sources = <FreeConfigSource>[
+    FreeConfigSource(
+      id: 'bahemmat-tested',
+      title: 'V2ray-Collector (تست‌شده)',
+      urls: [
+        'https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/Tested.txt',
+        'https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/Tested.txt',
+        'https://fastly.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/Tested.txt',
+      ],
+    ),
+    FreeConfigSource(
+      id: 'bahemmat-all',
+      title: 'V2ray-Collector (تلگرام و گیت‌هاب)',
+      urls: [
+        'https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/all_servers.txt',
+        'https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/all_servers.txt',
+        'https://fastly.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/all_servers.txt',
+      ],
+      maxBytes: 300 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'radikal-fast',
+      title: 'Free-v2ray-Configs (کانال Raydikalx)',
+      urls: [
+        'https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/fast/configs.txt',
+        'https://cdn.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/fast/configs.txt',
+        'https://fastly.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/fast/configs.txt',
+      ],
+      maxBytes: 220 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'tgconfex',
+      title: 'TGConfeX (جمع‌آور کانال‌های تلگرامی)',
+      urls: [
+        'https://raw.githubusercontent.com/fifthidea/TGConfeX/main/sub/decoded-plaintext.txt',
+        'https://cdn.jsdelivr.net/gh/fifthidea/TGConfeX@main/sub/decoded-plaintext.txt',
+        'https://fastly.jsdelivr.net/gh/fifthidea/TGConfeX@main/sub/decoded-plaintext.txt',
+      ],
+      maxBytes: 160 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'idolvpn',
+      title: 'Automate-V2ray-Config-Collector',
+      urls: [
+        'https://raw.githubusercontent.com/Idolvpn/Automate-V2ray-Config-Collector/main/configs/mix_sub.txt',
+        'https://cdn.jsdelivr.net/gh/Idolvpn/Automate-V2ray-Config-Collector@main/configs/mix_sub.txt',
+        'https://fastly.jsdelivr.net/gh/Idolvpn/Automate-V2ray-Config-Collector@main/configs/mix_sub.txt',
+      ],
+      maxBytes: 64 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'mahdibland-eternity',
+      title: 'V2RayAggregator (Eternity)',
+      urls: [
+        'https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/Eternity',
+        'https://cdn.jsdelivr.net/gh/mahdibland/V2RayAggregator@master/Eternity',
+        'https://fastly.jsdelivr.net/gh/mahdibland/V2RayAggregator@master/Eternity',
+      ],
+      maxBytes: 128 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'pawdroid',
+      title: 'Free-servers',
+      urls: [
+        'https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub',
+        'https://cdn.jsdelivr.net/gh/Pawdroid/Free-servers@main/sub',
+        'https://fastly.jsdelivr.net/gh/Pawdroid/Free-servers@main/sub',
+      ],
+      maxBytes: 64 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'mfuu',
+      title: 'mfuu/v2ray',
+      urls: [
+        'https://raw.githubusercontent.com/mfuu/v2ray/master/sub',
+        'https://cdn.jsdelivr.net/gh/mfuu/v2ray@master/sub',
+        'https://fastly.jsdelivr.net/gh/mfuu/v2ray@master/sub',
+      ],
+      maxBytes: 128 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'aliilapro',
+      title: 'v2rayNG-Config',
+      urls: [
+        'https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt',
+        'https://cdn.jsdelivr.net/gh/ALIILAPRO/v2rayNG-Config@main/server.txt',
+        'https://fastly.jsdelivr.net/gh/ALIILAPRO/v2rayNG-Config@main/server.txt',
+      ],
+      maxBytes: 180 * 1024,
+    ),
+    FreeConfigSource(
+      id: 'tg-farah',
+      title: 'تلگرام: Farah_VPN',
+      urls: ['https://t.me/s/Farah_VPN'],
+      maxBytes: 200 * 1024,
+      telegram: true,
+      optional: true,
+    ),
+    FreeConfigSource(
+      id: 'tg-configshub',
+      title: 'تلگرام: ConfigsHUB',
+      urls: ['https://t.me/s/ConfigsHUB'],
+      maxBytes: 200 * 1024,
+      telegram: true,
+      optional: true,
+    ),
+    FreeConfigSource(
+      id: 'tg-galaxy',
+      title: 'تلگرام: GalaxyMVPN',
+      urls: ['https://t.me/s/GalaxyMVPN'],
+      maxBytes: 200 * 1024,
+      telegram: true,
+      optional: true,
+    ),
+  ];
+
+  SharedPreferences? _prefs;
+  StreamSubscription<SingBoxConnectionState>? _stateSub;
+  StreamSubscription<SingBoxPingResult>? _pingSub;
+  Completer<void>? _testCompleter;
+  final Set<HttpClient> _activeClients = {};
+
+  bool _running = false;
+  bool _cancelled = false;
+  bool _autoEnabled = true;
+  FreeSyncPhase _phase = FreeSyncPhase.idle;
+  int _tested = 0;
+  int _total = 0;
+  int _working = 0;
+  int _sourcesDone = 0;
+  int _sourcesTotal = sources.length;
+  DateTime? _lastSync;
+  DateTime? _lastAttempt;
+  FreeSyncSummary? _summary;
+  String? _error;
+  DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get syncing => _running;
+  bool get autoEnabled => _autoEnabled;
+  FreeSyncPhase get phase => _phase;
+  int get tested => _tested;
+  int get total => _total;
+  int get working => _working;
+  int get sourcesDone => _sourcesDone;
+  int get sourcesTotal => _sourcesTotal;
+  DateTime? get lastSync => _lastSync;
+  DateTime? get lastAttempt => _lastAttempt;
+  FreeSyncSummary? get summary => _summary;
+  String? get error => _error;
+
+  bool get _vpnIdle =>
+      _singBox.state.status == SingBoxConnectionStatus.disconnected &&
+      !openvpn.isActive;
+
+  /// Loads persisted metadata and starts watching the VPN state so a due sync
+  /// runs as soon as no tunnel is active.
+  Future<void> init() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
+      final lastSyncMs = prefs.getInt(_prefsLastSync);
+      if (lastSyncMs != null && lastSyncMs > 0) {
+        _lastSync = DateTime.fromMillisecondsSinceEpoch(lastSyncMs);
+      }
+      final lastAttemptMs = prefs.getInt(_prefsLastAttempt);
+      if (lastAttemptMs != null && lastAttemptMs > 0) {
+        _lastAttempt = DateTime.fromMillisecondsSinceEpoch(lastAttemptMs);
+      }
+      _autoEnabled = prefs.getBool(_prefsAuto) ?? true;
+      final summaryJson = prefs.getString(_prefsSummary);
+      if (summaryJson != null && summaryJson.isNotEmpty) {
+        final decoded = jsonDecode(summaryJson);
+        if (decoded is Map<String, dynamic>) {
+          _summary = FreeSyncSummary.fromJson(decoded);
+        }
+      }
+    } catch (_) {
+      // Persistence is best-effort; the feature still works without it.
+    }
+    try {
+      _stateSub = _singBox.watchConnectionState().listen(_onConnectionState);
+    } catch (_) {
+      // The sing-box core failed to initialize; the app shows the init error
+      // screen in that case, so this service stays idle instead of throwing.
+    }
+    openvpn.addListener(_onOpenVpnChanged);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _stateSub?.cancel();
+    _pingSub?.cancel();
+    openvpn.removeListener(_onOpenVpnChanged);
+    super.dispose();
+  }
+
+  void _onConnectionState(SingBoxConnectionState state) {
+    if (state.status != SingBoxConnectionStatus.disconnected) {
+      if (_running) cancelForConnection();
+    } else {
+      _maybeAutoSync();
+    }
+  }
+
+  void _onOpenVpnChanged() {
+    if (openvpn.isActive) {
+      if (_running) cancelForConnection();
+    } else {
+      _maybeAutoSync();
+    }
+  }
+
+  void _maybeAutoSync() {
+    if (!_autoEnabled || _running || !_vpnIdle) return;
+    final now = DateTime.now();
+    if (_lastSync != null && now.difference(_lastSync!) < syncInterval) return;
+    if (_lastAttempt != null && now.difference(_lastAttempt!) < _retryDelay) {
+      return;
+    }
+    unawaited(syncNow(auto: true));
+  }
+
+  /// Runs the daily sync when it is due and no VPN is active.
+  Future<void> syncIfDue() async {
+    if (!_autoEnabled || _running || !_vpnIdle) return;
+    final now = DateTime.now();
+    if (_lastSync != null && now.difference(_lastSync!) < syncInterval) return;
+    if (_lastAttempt != null && now.difference(_lastAttempt!) < _retryDelay) {
+      return;
+    }
+    await syncNow(auto: true);
+  }
+
+  /// Fetches and parses the public sources without touching sing-box state.
+  /// Only used by diagnostics/tests that have real internet access.
+  @visibleForTesting
+  Future<List<SingBoxServerConfig>> debugFetchAndParse() async {
+    final results = await _fetchAll();
+    return [for (final c in _parseSources(results)) c.config];
+  }
+
+  /// Cancels a running sync without touching the stored configs. Called before
+  /// the user starts a VPN connection so the probe core does not compete with
+  /// the tunnel.
+  void cancelForConnection() {
+    if (!_running) return;
+    _cancelled = true;
+    for (final client in _activeClients.toList()) {
+      try {
+        client.close(force: true);
+      } catch (_) {}
+    }
+    _activeClients.clear();
+    _pingSub?.cancel();
+    final completer = _testCompleter;
+    if (completer != null && !completer.isCompleted) completer.complete();
+  }
+
+  Future<void> setAutoEnabled(bool value) async {
+    if (_autoEnabled == value) return;
+    _autoEnabled = value;
+    notifyListeners();
+    try {
+      await _prefs?.setBool(_prefsAuto, value);
+    } catch (_) {}
+    if (value) unawaited(syncIfDue());
+  }
+
+  /// Fetches, tests and stores fresh working configs.
+  Future<FreeSyncOutcome> syncNow({bool auto = false}) async {
+    if (_running) {
+      return const FreeSyncOutcome(
+        success: false,
+        message: 'بروزرسانی همین حالا در حال انجام است.',
+      );
+    }
+    if (!_vpnIdle) {
+      const message =
+          'برای دریافت و تست کانفیگ‌های رایگان، اول اتصال VPN را قطع کن.';
+      if (!auto) {
+        _error = message;
+        notifyListeners();
+      }
+      return const FreeSyncOutcome(success: false, message: message);
+    }
+
+    _running = true;
+    _cancelled = false;
+    _error = null;
+    _phase = FreeSyncPhase.fetching;
+    _tested = 0;
+    _total = 0;
+    _working = 0;
+    _sourcesDone = 0;
+    _sourcesTotal = sources.length;
+    _lastAttempt = DateTime.now();
+    unawaited(_saveMeta());
+    notifyListeners();
+
+    try {
+      final outcome = await _runSync();
+      if (outcome.success) {
+        onServersChanged();
+      }
+      return outcome;
+    } catch (e) {
+      final message = 'بروزرسانی کانفیگ‌های رایگان ناموفق بود: ${_shortError(e)}';
+      _error = message;
+      notifyListeners();
+      return FreeSyncOutcome(success: false, message: message);
+    } finally {
+      _running = false;
+      _phase = FreeSyncPhase.idle;
+      _pingSub = null;
+      _testCompleter = null;
+      notifyListeners();
+    }
+  }
+
+  Future<FreeSyncOutcome> _runSync() async {
+    final results = await _fetchAll();
+    if (_cancelled) {
+      return const FreeSyncOutcome(
+        success: false,
+        cancelled: true,
+        message: 'بروزرسانی به‌خاطر اتصال VPN لغو شد.',
+      );
+    }
+
+    final sourcesOk = results.where((r) => r.ok).length;
+    final candidates = _parseSources(results);
+    if (candidates.isEmpty) {
+      final message = sourcesOk == 0
+          ? 'هیچ‌کدام از منابع در دسترس نبودند. اتصال اینترنت را بررسی کن و دوباره تلاش کن.'
+          : 'از منابع دریافتی هیچ کانفیگ قابل‌استفاده‌ای استخراج نشد.';
+      _error = message;
+      await _saveMeta();
+      return FreeSyncOutcome(
+        success: false,
+        message: message,
+        sourcesOk: sourcesOk,
+        sourcesTotal: sources.length,
+      );
+    }
+
+    _phase = FreeSyncPhase.testing;
+    _total = candidates.length;
+    _tested = 0;
+    _working = 0;
+    notifyListeners();
+
+    final working = await _testCandidates(candidates);
+    if (_cancelled) {
+      return const FreeSyncOutcome(
+        success: false,
+        cancelled: true,
+        message: 'بروزرسانی به‌خاطر اتصال VPN لغو شد.',
+      );
+    }
+
+    if (working.isEmpty) {
+      const message =
+          'هیچ‌کدام از کانفیگ‌های دریافت‌شده در تست واقعی جواب ندادند؛ کانفیگ‌های قبلی حفظ شدند.';
+      _error = message;
+      await _saveMeta();
+      return FreeSyncOutcome(
+        success: false,
+        message: message,
+        tested: _tested,
+        sourcesOk: sourcesOk,
+        sourcesTotal: sources.length,
+      );
+    }
+
+    _phase = FreeSyncPhase.saving;
+    notifyListeners();
+
+    final kept = working.take(maxKeep).toList();
+    final newConfigs = <SingBoxServerConfig>[
+      for (final item in kept)
+        item.candidate.config.copyWith(
+          name:
+              'رایگان | ${protocolLabel(item.candidate.config.protocol)} | ${item.ping}ms',
+        ),
+    ];
+
+    final activeBefore = await _singBox.getActiveServerConfig();
+    final existing = await _singBox.getServerConfigs();
+    final existingFree = <String, SingBoxServerConfig>{
+      for (final s in existing)
+        if (s.subscriptionId == subscriptionId) s.id: s,
+    };
+    final newIds = newConfigs.map((c) => c.id).toSet();
+    for (final config in newConfigs) {
+      if (existingFree.containsKey(config.id)) {
+        await _singBox.updateServerConfig(config);
+      } else {
+        await _singBox.addServerConfig(config);
+      }
+    }
+    for (final old in existingFree.values) {
+      if (!newIds.contains(old.id)) {
+        await _singBox.removeServerConfig(old.id);
+      }
+    }
+
+    // Keep the user's active server if it survived; if the active free config
+    // died, switch to the fastest new one. If nothing was selected yet, select
+    // the fastest free config so the connect button works right away.
+    if (activeBefore != null && activeBefore.subscriptionId == subscriptionId) {
+      if (!newIds.contains(activeBefore.id)) {
+        await _singBox.setActiveServerConfig(newConfigs.first.id);
+      }
+    } else if (activeBefore == null) {
+      await _singBox.setActiveServerConfig(newConfigs.first.id);
+    }
+
+    final now = DateTime.now();
+    _lastSync = now;
+    _lastAttempt = now;
+    _summary = FreeSyncSummary(
+      working: newConfigs.length,
+      tested: _tested,
+      sourcesOk: sourcesOk,
+      sourcesTotal: sources.length,
+      candidates: candidates.length,
+      timestamp: now,
+    );
+    _error = null;
+    await _saveMeta();
+    notifyListeners();
+
+    return FreeSyncOutcome(
+      success: true,
+      message:
+          '${newConfigs.length} کانفیگ سالم ذخیره شد (از ${candidates.length} کاندید و $sourcesOk منبع).',
+      working: newConfigs.length,
+      tested: _tested,
+      sourcesOk: sourcesOk,
+      sourcesTotal: sources.length,
+    );
+  }
+
+  /// Removes all configs managed by this service.
+  Future<void> clear() async {
+    if (_running) return;
+    try {
+      final active = await _singBox.getActiveServerConfig();
+      await _singBox.clearServerConfigs(subscriptionId: subscriptionId);
+      if (active != null && active.subscriptionId == subscriptionId) {
+        final remaining = await _singBox.getServerConfigs();
+        await _singBox.setActiveServerConfig(
+          remaining.isEmpty ? null : remaining.first.id,
+        );
+      }
+      _summary = null;
+      _error = null;
+      try {
+        await _prefs?.remove(_prefsSummary);
+      } catch (_) {}
+      notifyListeners();
+      onServersChanged();
+    } catch (e) {
+      _error = 'حذف کانفیگ‌های رایگان ناموفق بود: ${_shortError(e)}';
+      notifyListeners();
+    }
+  }
+
+  Future<void> _saveMeta() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      if (_lastSync != null) {
+        await prefs.setInt(_prefsLastSync, _lastSync!.millisecondsSinceEpoch);
+      }
+      if (_lastAttempt != null) {
+        await prefs.setInt(
+          _prefsLastAttempt,
+          _lastAttempt!.millisecondsSinceEpoch,
+        );
+      }
+      final summary = _summary;
+      if (summary != null) {
+        await prefs.setString(_prefsSummary, jsonEncode(summary.toJson()));
+      }
+    } catch (_) {}
+  }
+
+  void _throttledNotify() {
+    final now = DateTime.now();
+    if (now.difference(_lastNotify) < const Duration(milliseconds: 120)) return;
+    _lastNotify = now;
+    notifyListeners();
+  }
+
+  Future<List<_SourceResult>> _fetchAll() async {
+    final results = <_SourceResult>[];
+    var done = 0;
+    await Future.wait(
+      sources.map((source) async {
+        final result = await _fetchSource(source);
+        results.add(result);
+        done++;
+        _sourcesDone = done;
+        if (!_cancelled) _throttledNotify();
+      }),
+    );
+    return results;
+  }
+
+  Future<_SourceResult> _fetchSource(FreeConfigSource source) async {
+    Object? lastError;
+    for (final url in source.urls) {
+      if (_cancelled) return _SourceResult(source, error: 'cancelled');
+      try {
+        final res = await _fetchUrl(
+          url,
+          maxBytes: source.maxBytes,
+          timeout: Duration(seconds: source.telegram ? 6 : 9),
+        );
+        if (_cancelled) return _SourceResult(source, error: 'cancelled');
+        if (res.text.trim().isEmpty) {
+          throw const HttpException('پاسخ خالی بود');
+        }
+        return _SourceResult(source, text: res.text, truncated: res.truncated);
+      } catch (e) {
+        if (_cancelled) return _SourceResult(source, error: 'cancelled');
+        lastError = e;
+      }
+    }
+    return _SourceResult(source, error: _shortError(lastError));
+  }
+
+  Future<_FetchResult> _fetchUrl(
+    String url, {
+    required int maxBytes,
+    required Duration timeout,
+  }) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 5)
+      ..userAgent = 'TakVPN/1.1 (Android)';
+    _activeClients.add(client);
+    try {
+      final request = await client.getUrl(Uri.parse(url)).timeout(timeout);
+      request.headers.set(HttpHeaders.acceptHeader, '*/*');
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        try {
+          await response.drain<void>();
+        } catch (_) {}
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      final bytes = <int>[];
+      var truncated = false;
+      await for (final chunk in response.timeout(timeout)) {
+        if (_cancelled) throw const HttpException('cancelled');
+        final remaining = maxBytes - bytes.length;
+        if (chunk.length > remaining) {
+          if (remaining > 0) bytes.addAll(chunk.sublist(0, remaining));
+          truncated = true;
+          break;
+        }
+        bytes.addAll(chunk);
+      }
+      var text = utf8.decode(bytes, allowMalformed: true);
+      if (truncated) {
+        // Drop the partial last line so a cut link is never parsed as valid.
+        final lastBreak = text.lastIndexOf('\n');
+        if (lastBreak > 0) text = text.substring(0, lastBreak);
+      }
+      return _FetchResult(text, truncated: truncated);
+    } finally {
+      _activeClients.remove(client);
+      client.close(force: true);
+    }
+  }
+
+  List<_Candidate> _parseSources(List<_SourceResult> results) {
+    final seenLinks = <String>{};
+    final seenEndpoints = <String>{};
+    final perSource = <List<_Candidate>>[];
+
+    for (final result in results) {
+      final text = result.text;
+      if (text == null) continue;
+      final raw = _unescapeHtml(text);
+      var links = _extractLinks(raw);
+      if (links.isEmpty && !result.truncated) {
+        final decoded = _decodeBase64Loose(raw);
+        if (decoded != null) {
+          links = _extractLinks(_unescapeHtml(decoded));
+          if (links.isEmpty) {
+            final decodedAgain = _decodeBase64Loose(decoded);
+            if (decodedAgain != null) {
+              links = _extractLinks(_unescapeHtml(decodedAgain));
+            }
+          }
+        }
+      }
+      final list = <_Candidate>[];
+      for (final link in links) {
+        final key = _linkKey(link);
+        if (key.isEmpty || !seenLinks.add(key)) continue;
+        final outbound = SingBoxShareLink.tryParse(link);
+        if (outbound == null) continue;
+        final server = outbound.server;
+        final port = outbound.serverPort;
+        if (server == null || server.isEmpty || port == null || port <= 0) {
+          continue;
+        }
+        if (!seenEndpoints.add(_endpointKey(outbound))) continue;
+        final config = SingBoxServerConfig.fromOutbound(
+          outbound.json,
+          id: 'free-${_stableHash(key)}',
+          name: 'رایگان | ${protocolLabel(outbound.type)}',
+          link: link,
+          subscriptionId: subscriptionId,
+        );
+        list.add(
+          _Candidate(
+            config: config,
+            link: link,
+            sourceId: result.source.id,
+            protocol: outbound.type,
+          ),
+        );
+      }
+      if (list.isNotEmpty) {
+        list.shuffle(_random);
+        perSource.add(list);
+      }
+    }
+
+    // Round-robin across sources so one huge file cannot fill every slot.
+    final picked = <_Candidate>[];
+    var index = 0;
+    while (picked.length < maxCandidates) {
+      var added = false;
+      for (final list in perSource) {
+        if (index < list.length) {
+          picked.add(list[index]);
+          added = true;
+          if (picked.length >= maxCandidates) break;
+        }
+      }
+      if (!added) break;
+      index++;
+    }
+    return picked;
+  }
+
+  Future<List<_Working>> _testCandidates(List<_Candidate> candidates) async {
+    final byId = {for (final c in candidates) c.config.id: c};
+    final working = <_Working>[];
+    final completer = Completer<void>();
+    _testCompleter = completer;
+    var tested = 0;
+    var successes = 0;
+
+    late final StreamSubscription<SingBoxPingResult> sub;
+    sub = _singBox
+        .pingServers(
+          candidates.map((c) => c.config),
+          method: SingBoxPingMethod.proxyHead,
+          concurrency: 8,
+          timeout: const Duration(seconds: 4),
+        )
+        .listen(
+          (result) {
+            tested++;
+            final id = result.serverId;
+            if (result.success && id != null) {
+              final candidate = byId[id];
+              if (candidate != null) {
+                working.add(
+                  _Working(candidate, result.ping > 0 ? result.ping : 1),
+                );
+                successes++;
+              }
+            }
+            _tested = tested;
+            _working = successes;
+            _throttledNotify();
+            if (successes >= targetWorking && !completer.isCompleted) {
+              sub.cancel();
+              completer.complete();
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!completer.isCompleted) completer.completeError(error, stack);
+          },
+          onDone: () {
+            if (!completer.isCompleted) completer.complete();
+          },
+          cancelOnError: true,
+        );
+    _pingSub = sub;
+    try {
+      await completer.future;
+    } finally {
+      _pingSub = null;
+      _testCompleter = null;
+      await sub.cancel();
+    }
+    working.sort((a, b) => a.ping.compareTo(b.ping));
+    return working;
+  }
+
+  static final _linkPattern = RegExp(
+    r'''(?:vless|vmess|trojan|ss|hysteria2|hy2|hysteria|tuic|anytls|wireguard|wg|socks5|socks|tt)://[^\s<>"'`\\]+''',
+    caseSensitive: false,
+  );
+
+  static List<String> _extractLinks(String text) {
+    final links = <String>[];
+    for (final match in _linkPattern.allMatches(text)) {
+      var link = match.group(0)!;
+      while (link.isNotEmpty && '.,;)]}'.contains(link[link.length - 1])) {
+        link = link.substring(0, link.length - 1);
+      }
+      if (link.length > 12) links.add(link);
+    }
+    return links;
+  }
+
+  static String _unescapeHtml(String input) {
+    if (!input.contains('&')) return input;
+    return input
+        .replaceAll('&amp;', '&')
+        .replaceAll('&#38;', '&')
+        .replaceAll('&#x26;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#34;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&nbsp;', ' ');
+  }
+
+  static String? _decodeBase64Loose(String input) {
+    var cleaned = input.replaceAll(RegExp(r'\s+'), '');
+    if (cleaned.isEmpty) return null;
+    final comma = cleaned.indexOf(',');
+    if (cleaned.startsWith('data:') && comma > 0) {
+      cleaned = cleaned.substring(comma + 1);
+    }
+    var decoded = _tryBase64(cleaned);
+    if (decoded != null) return decoded;
+
+    // Some files mix comments with base64 lines.
+    final lines = input
+        .split(RegExp(r'\r?\n'))
+        .map((line) => line.trim())
+        .where(
+          (line) =>
+              line.isNotEmpty &&
+              !line.startsWith('#') &&
+              !line.startsWith('//'),
+        )
+        .join();
+    if (lines.isEmpty || lines == cleaned) return null;
+    decoded = _tryBase64(lines);
+    return decoded;
+  }
+
+  static String? _tryBase64(String input) {
+    var cleaned = input.replaceAll('-', '+').replaceAll('_', '/');
+    final mod = cleaned.length % 4;
+    if (mod == 1) return null;
+    if (mod > 0) cleaned = cleaned.padRight(cleaned.length + (4 - mod), '=');
+    try {
+      return utf8.decode(base64Decode(cleaned), allowMalformed: true);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _linkKey(String link) {
+    final hash = link.indexOf('#');
+    final base = hash >= 0 ? link.substring(0, hash) : link;
+    return base.trim();
+  }
+
+  static String _endpointKey(SingBoxOutbound outbound) {
+    final json = outbound.json;
+    final cred = [
+      json['uuid'],
+      json['password'],
+      json['private_key'],
+    ].whereType<Object>().join(':');
+    return '${outbound.type}|${outbound.server}|${outbound.serverPort}|$cred';
+  }
+
+  static String _stableHash(String input) {
+    var hash = 0x811c9dc5;
+    for (final unit in utf8.encode(input)) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
+
+  static String _shortError(Object? error) {
+    if (error == null) return 'خطای نامشخص';
+    final text = error.toString().replaceFirst('Exception: ', '').trim();
+    if (text.length > 120) return '${text.substring(0, 120)}…';
+    return text;
+  }
+}
+
+class _FetchResult {
+  const _FetchResult(this.text, {required this.truncated});
+
+  final String text;
+  final bool truncated;
+}
+
+class _SourceResult {
+  const _SourceResult(this.source, {this.text, this.truncated = false, this.error});
+
+  final FreeConfigSource source;
+  final String? text;
+  final bool truncated;
+  final String? error;
+
+  bool get ok => text != null;
+}
+
+class _Candidate {
+  const _Candidate({
+    required this.config,
+    required this.link,
+    required this.sourceId,
+    required this.protocol,
+  });
+
+  final SingBoxServerConfig config;
+  final String link;
+  final String sourceId;
+  final String protocol;
+}
+
+class _Working {
+  const _Working(this.candidate, this.ping);
+
+  final _Candidate candidate;
+  final int ping;
+}
