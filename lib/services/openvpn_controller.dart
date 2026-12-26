@@ -85,7 +85,7 @@ class OpenVpnController extends ChangeNotifier {
       _statusSub = engine.statusStream.listen(_onStatus);
       _logSub = engine.logStream.listen(_onLog);
       await engine.initialize(
-        localizedDescription: 'TakVPN - OpenVPN',
+        localizedDescription: 'SV VPN - OpenVPN',
         disconnectOnTaskRemoved: true,
         lastStage: _onStage,
         lastStatus: _onStatus,

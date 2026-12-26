@@ -135,12 +135,36 @@ class MainActivity : FlutterActivity() {
         }
 
     /**
-     * Flutter's `--split-per-abi` sets versionCode to `pubspecCode * 1000 + abi`
-     * (e.g. 3002 for 1.2.0+3 arm64-v8a), so strip the per-ABI offset before
-     * comparing with `update.json`.
+     * Flutter's `--split-per-abi` adds a fixed offset per ABI to versionCode:
+     * armeabi-v7a +1000, arm64-v8a +2000, x86 +3000 and x86_64 +4000. For
+     * example 1.3.0+1000 is 3000 for arm64-v8a and 2000 for armeabi-v7a.
+     * Subtracting the installed APK's ABI offset gives the base versionCode
+     * used by `update.json`.
      */
-    private fun baseVersionCode(raw: Long): Long =
-        if (raw >= 1000L) raw / 1000L else raw
+    private fun installedAbiUnits(): Long {
+        val nativeDir = applicationInfo.nativeLibraryDir ?: ""
+        val normalized = nativeDir.replace('\\', '/').trimEnd('/')
+        val abi = when {
+            normalized.endsWith("/x86_64") -> "x86_64"
+            normalized.endsWith("/x86") -> "x86"
+            normalized.endsWith("/arm64") -> "arm64-v8a"
+            normalized.endsWith("/arm") -> "armeabi-v7a"
+            else -> getAbi()
+        }
+        return when (abi) {
+            "armeabi-v7a" -> 1L
+            "arm64-v8a" -> 2L
+            "x86" -> 3L
+            "x86_64" -> 4L
+            else -> 0L
+        }
+    }
+
+    private fun baseVersionCode(raw: Long, offsetUnits: Long? = null): Long {
+        if (raw <= 0L) return raw
+        val offset = (offsetUnits ?: installedAbiUnits()) * 1000L
+        return if (offset > 0L && raw > offset) raw - offset else raw
+    }
 
     private fun getAppVersion(): Map<String, Any> {
         return try {
@@ -178,7 +202,7 @@ class MainActivity : FlutterActivity() {
             dir.listFiles()?.forEach { f ->
                 if (f.isFile && f.name.endsWith(".part")) f.delete()
             }
-            File(dir, "takvpn-update.apk").absolutePath
+            File(dir, "svvpn-update.apk").absolutePath
         } catch (_: Exception) {
             null
         }

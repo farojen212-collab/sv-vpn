@@ -89,7 +89,7 @@ class NativeBridge {
     }
   }
 
-  /// Whether TakVPN is currently allowed to install APK packages.
+  /// Whether SV VPN is currently allowed to install APK packages.
   static Future<bool> canInstallPackages() async {
     try {
       return await _channel.invokeMethod<bool>('canInstallPackages') ?? false;

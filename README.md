@@ -1,9 +1,15 @@
-# TakVPN
+# SV VPN
 
 اپلیکیشن اندروید (Flutter) برای اتصال واقعی VPN با رابط فارسی و راست‌به‌چپ.
 
 ## قابلیت‌ها
 
+- **نام و آیکون جدید (جدید در ۱.۳.۰)**: نام برنامه به «SV VPN» تغییر کرد و
+  آیکون جدید با طراحی سپر، مونوگرام SV و نشان VPN (به‌همراه آیکون adaptive
+  برای اندروید ۸ به بعد) جایگزین شد. شناسهٔ بستهٔ برنامه (`com.takwan.takvpn`)
+  عمداً تغییر نکرده تا آپدیت درون‌برنامه‌ای روی نسخه‌های قبلی نصب شود و
+  کانفیگ‌ها از دست نروند. همچنین محاسبهٔ versionCode برای آپدیت روی نسخه‌های
+  نصب‌شده رفع شد تا نسخهٔ ۱.۲.۰ بتواند مستقیماً به ۱.۳.۰ آپدیت شود.
 - **هستهٔ sing-box (نسخهٔ lx ‏1.14.6)** داخل خود برنامه: پشتیبانی از
   VLESS (Reality / Vision / XHTTP / VLESS Encryption)، VMess، Trojan،
   Shadowsocks (کلیدهای `ss://` اوت‌لاین)، Hysteria2، Hysteria، TUIC،
@@ -69,26 +75,27 @@
   این صورت کانفیگ‌های سالم قبلی حفظ می‌شوند و می‌توانی منابع دلخواه را در
   `lib/services/free_configs_service.dart` اضافه یا ویرایش کنی.
 - شبکه‌های رایگان Lantern، Psiphon و Geph قابل جاسازی در اپ شخص ثالث نیستند
-  (نیاز به SDK/کلید اختصاصی از تیم خودشان دارند)؛ TakVPN اپ رسمی آن‌ها را باز
+  (نیاز به SDK/کلید اختصاصی از تیم خودشان دارند)؛ SV VPN اپ رسمی آن‌ها را باز
   می‌کند تا اتصال واقعی و قانونی باشد.
 - در اندروید هر لحظه فقط یک VPN می‌تواند فعال باشد؛ با اتصال OpenVPN، اتصال
   sing-box (و برعکس) یا Orbot قطع می‌شود.
 - بستهٔ نصبی با کلید debug امضا شده است (برای استفادهٔ شخصی مناسب است؛ برای
   انتشار عمومی باید با keystore خصوصی امضا شود).
 - برای نصب آپدیت درون‌برنامه‌ای باید یک بار اجازهٔ «نصب برنامه‌های ناشناس»
-  (Install unknown apps) را به TakVPN بدهی؛ پس از باز کردن آن تنظیمات و برگشت به
+  (Install unknown apps) را به SV VPN بدهی؛ پس از باز کردن آن تنظیمات و برگشت به
   برنامه، نصب به‌صورت خودکار ادامه پیدا می‌کند. نصب آپدیت ممکن است VPN فعال را
   قطع کند.
 - APK آپدیت باید با **همان کلیدی** امضا شده باشد که نسخهٔ نصب‌شده با آن امضا شده
   است، وگرنه اندروید نصب را رد می‌کند (برنامه قبل از باز کردن نصب‌کننده این را
-  بررسی و پیام فارسی نشان می‌دهد). چون نسخه‌های فعلی با کلید debug همین محیط
-  ساخته می‌شوند، نسخه‌های بعدی را هم باید روی همین محیط/با همین keystore بسازی.
-  برای انتشار عمومی از ابتدا یک keystore ثابت و خصوصی بساز.
+  بررسی و پیام فارسی نشان می‌دهد). نسخه‌های محلی همین محیط و ورک‌فلو CI هر دو
+  با یک کلید debug ثابت امضا می‌شوند (اثر انگشت `AE:FF:91:37:…:B9:54`) و ورک‌فلو
+  اثر انگشت هر APK را قبل از انتشار بررسی می‌کند. برای انتشار عمومی از ابتدا یک
+  keystore ثابت و خصوصی بساز.
 - بررسی آپدیت به اینترنت نیاز دارد؛ اگر GitHub و آینه‌های `gh-proxy.com` و
   jsDelivr در دسترس نباشند، بررسی خودکار بی‌صدا ناموفق می‌ماند و در بررسی دستی
   پیام خطا نشان داده می‌شود. پیام آپدیت فقط وقتی می‌آید که در `update.json`ِ
   منتشرشده `versionCode` از نسخهٔ نصب‌شده بزرگ‌تر باشد.
-- مخزن میزبان آپدیت (`farojen212-collab/takvpn` در `lib/app_info.dart`) باید
+- مخزن میزبان آپدیت (`farojen212-collab/sv-vpn` در `lib/app_info.dart`) باید
   Public بماند تا برنامه بدون توکن بتواند `update.json` و APK را دریافت کند.
 - هسته‌های `sing_box` و `openvpn_flutter` تحت GPL هستند؛ در نتیجه توزیع این
   برنامه نیز تحت **GPL-3.0** است.
@@ -108,7 +115,10 @@ flutter build apk --release --split-per-abi
 - `app-armeabi-v7a-release.apk` ← گوشی‌های قدیمی‌تر ۳۲ بیتی
 - `app-x86_64-release.apk` ← شبیه‌سازها
 
-کپی آمادهٔ نصب همین سه فایل در پوشهٔ `release/` قرار دارد.
+کپی آمادهٔ نصب همین سه فایل در پوشهٔ `release/` قرار دارد. آیکون‌های برنامه از
+فایل‌های `design/app_icon_master.svg` و `design/app_icon_legacy.svg` ساخته
+می‌شوند؛ برای بازسازی PNGهای `mipmap-*` بعد از تغییر طراحی دستور
+`python tool/make_icons.py` را اجرا کن (نیازمند Pillow).
 
 > نکته: اگر شبکه‌ات به `dl.google.com` یا `repo.maven.apache.org` دسترسی یا سرعت
 > ندارد (مثل بعضی ISPهای ایران)، در `android/build.gradle.kts` و
@@ -126,26 +136,31 @@ flutter build apk --release --split-per-abi
 
 ## انتشار نسخهٔ جدید و آپدیت درون‌برنامه‌ای
 
-مخزن عمومی آپدیت: <https://github.com/farojen212-collab/takvpn> (ثابت‌شده در
+مخزن عمومی آپدیت: <https://github.com/farojen212-collab/sv-vpn> (ثابت‌شده در
 `lib/app_info.dart`). هر نسخهٔ جدید با یک GitHub Release منتشر می‌شود که شامل سه
 فایل APK و فایل `update.json` است. برنامه همین `update.json` را از
 `releases/latest/download/update.json` (با آینهٔ `gh-proxy.com`) یا
 `raw.githubusercontent.com/.../main/update.json` می‌خواند.
 
-مراحل انتشار نسخهٔ جدید (مثلاً `1.3.0+4`):
+مراحل انتشار نسخهٔ جدید (مثلاً `1.4.0+1001`):
 
-۱. نسخه را در `pubspec.yaml` (مثلاً `version: 1.3.0+4`) و هم‌زمان
+۱. نسخه را در `pubspec.yaml` (مثلاً `version: 1.4.0+1001`) و هم‌زمان
    `kAppVersionName` / `kAppVersionCode` را در `lib/app_info.dart` به‌روز کن و
    متن تغییرات را در `CHANGELOG.md` بنویس. `versionCode` در `update.json` همان
-   عدد بعد از `+` است (بدون ضریب ۱۰۰۰ مربوط به split-per-abi؛ برنامه خودش
-   `versionCode` خام اندروید را تقسیم بر ۱۰۰۰ می‌کند).
+   عدد بعد از `+` است (بدون آفست معماری مربوط به split-per-abi؛ Flutter برای
+   armeabi-v7a عدد ۱۰۰۰، arm64-v8a عدد ۲۰۰۰ و x86_64 عدد ۴۰۰۰ به versionCode
+   اضافه می‌کند و برنامه خودش این آفست را از versionCode خام کم می‌کند).
+   نسخهٔ `1.3.0` عمداً با `versionCode=1000` منتشر شد چون آپدیت‌یاب قدیمی
+   ۱.۲.۰ عدد خام را اشتباهاً تقسیم بر ۱۰۰۰ می‌کرد (۲۰۰۳ ← ۲) و فقط برای
+   versionCodeهای ۱۰۰۰ به بعد می‌توانست نسخهٔ جدید را «جدیدتر» تشخیص دهد؛
+   نسخه‌های بعدی `1001`، `1002` و … هستند.
 ۲. تغییرات را روی `main` push کن و تگ نسخه را بزن:
    ```powershell
    git add -A
-   git commit -m "TakVPN 1.3.0"
+   git commit -m "SV VPN 1.4.0"
    git push origin main
-   git tag v1.3.0
-   git push origin v1.3.0
+   git tag v1.4.0
+   git push origin v1.4.0
    ```
 ۳. از این به بعد همه‌چیز خودکار است: ورک‌فلو `.github/workflows/release.yml`
    روی گیت‌هاب با همان کلید امضا (secret `TAKVPN_DEBUG_KEYSTORE_B64`) APKها را
@@ -157,9 +172,9 @@ flutter build apk --release --split-per-abi
    `.gitignore` است) ثابت می‌کند تا Gradle هرگز کلید debug تازه نسازد.
 ۴. اگر می‌خواهی نسخه را دستی و از روی APKهای پوشهٔ `release/` منتشر کنی:
    ```powershell
-   .\tool\make_update_json.ps1 -VersionName 1.3.0 -VersionCode 4 -Changelog "تغییرات این نسخه"
-   gh release create v1.3.0 release/app-arm64-v8a-release.apk release/app-armeabi-v7a-release.apk release/app-x86_64-release.apk --repo farojen212-collab/takvpn --title "TakVPN 1.3.0" --notes-file CHANGELOG.md
-   gh release upload v1.3.0 update.json --repo farojen212-collab/takvpn --clobber
+   .\tool\make_update_json.ps1 -VersionName 1.4.0 -VersionCode 1001 -Changelog "تغییرات این نسخه"
+   gh release create v1.4.0 release/app-arm64-v8a-release.apk release/app-armeabi-v7a-release.apk release/app-x86_64-release.apk --repo farojen212-collab/sv-vpn --title "SV VPN 1.4.0" --notes-file CHANGELOG.md
+   gh release upload v1.4.0 update.json --repo farojen212-collab/sv-vpn --clobber
    ```
    و `update.json` و تغییرات کد را در `main` هم commit و push کن.
 
@@ -174,13 +189,13 @@ flutter build apk --release --split-per-abi
 
 ```json
 {
-  "versionCode": 4,
-  "versionName": "1.3.0",
+  "versionCode": 1001,
+  "versionName": "1.4.0",
   "changelog": "تغییرات این نسخه",
   "apkUrls": {
-    "arm64-v8a": "https://github.com/farojen212-collab/takvpn/releases/download/v1.3.0/app-arm64-v8a-release.apk",
-    "armeabi-v7a": "https://github.com/farojen212-collab/takvpn/releases/download/v1.3.0/app-armeabi-v7a-release.apk",
-    "x86_64": "https://github.com/farojen212-collab/takvpn/releases/download/v1.3.0/app-x86_64-release.apk"
+    "arm64-v8a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.0/app-arm64-v8a-release.apk",
+    "armeabi-v7a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.0/app-armeabi-v7a-release.apk",
+    "x86_64": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.0/app-x86_64-release.apk"
   },
   "sha256": {
     "arm64-v8a": "…",
@@ -226,3 +241,5 @@ flutter build apk --release --split-per-abi
 - `lib/screens/logs_tab.dart` — گزارش‌ها، تنظیمات، به‌روزرسانی برنامه، ارتباط با
   سازنده و دربارهٔ برنامه
 - `tool/make_update_json.ps1` — ساخت `update.json` از APKهای پوشهٔ `release/`
+- `tool/make_icons.py` + `design/` — طراحی مادر آیکون (SVG/PNG) و ساخت
+  `mipmap-*`های اندروید (آیکون قدیمی گردگوشه و لایهٔ foreground آیکون adaptive)

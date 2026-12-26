@@ -274,7 +274,7 @@ class _LogsTabState extends State<LogsTab> {
             ),
           ),
           const SizedBox(height: 20),
-          const SectionTitle('درباره TakVPN'),
+          const SectionTitle('درباره SV VPN'),
           AppCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -303,7 +303,7 @@ class _LogsTabState extends State<LogsTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'TakVPN',
+                            'SV VPN',
                             style: TextStyle(
                               fontFamily: 'Vazirmatn',
                               fontSize: 16,
@@ -349,7 +349,7 @@ class _LogsTabState extends State<LogsTab> {
                   value: kContactEmail,
                   onCopy: () => _copyContact(kContactEmail, 'ایمیل'),
                   onOpen: () => _openContactUrl(
-                    'mailto:$kContactEmail?subject=TakVPN',
+                    'mailto:$kContactEmail?subject=SV%20VPN',
                     'برنامهٔ ایمیل',
                   ),
                 ),

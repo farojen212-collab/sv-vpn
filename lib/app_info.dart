@@ -3,9 +3,13 @@
 /// Keep [kAppVersionName] / [kAppVersionCode] in sync with `pubspec.yaml`.
 /// The installed version is also read from Android at runtime, so the update
 /// check always compares against the real installed version.
-const String kAppName = 'TakVPN';
-const String kAppVersionName = '1.2.0';
-const int kAppVersionCode = 3;
+const String kAppName = 'SV VPN';
+const String kAppVersionName = '1.3.0';
+
+/// Base versionCode from `pubspec.yaml`. 1.3.0 uses 1000 so builds made by the
+/// earlier updater (which decoded raw split-per-abi codes as `raw / 1000`) can
+/// still validate and install this release in place.
+const int kAppVersionCode = 1000;
 
 /// Contact developer.
 const String kContactEmail = 'farojen212@gmail.com';
@@ -14,7 +18,7 @@ const String kTelegramUrl = 'https://t.me/Sinasrcv';
 
 /// GitHub repository that hosts the update manifest and release APKs.
 /// It must stay public so the app can check/download updates without a token.
-const String kGithubRepo = 'farojen212-collab/takvpn';
+const String kGithubRepo = 'farojen212-collab/sv-vpn';
 const String kGithubRepoUrl = 'https://github.com/$kGithubRepo';
 const String kUpdateManifestName = 'update.json';
 

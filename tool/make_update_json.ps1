@@ -2,15 +2,15 @@ param(
     [Parameter(Mandatory = $true)][string]$VersionName,
     [Parameter(Mandatory = $true)][int]$VersionCode,
     [string]$Changelog = "",
-    [string]$Repo = "farojen212-collab/takvpn",
+    [string]$Repo = "farojen212-collab/sv-vpn",
     [string]$Tag = "",
     [string]$ReleaseDir = "",
     [string]$OutFile = ""
 )
 
-# Builds update.json for TakVPN from the split APKs in release/.
+# Builds update.json for SV VPN from the split APKs in release/.
 # Example:
-#   .\tool\make_update_json.ps1 -VersionName 1.3.0 -VersionCode 4 -Changelog "رفع باگ و بهبود سرعت"
+#   .\tool\make_update_json.ps1 -VersionName 1.4.0 -VersionCode 1001 -Changelog "رفع باگ و بهبود سرعت"
 # Then publish the release (see README) and upload update.json as a release asset.
 
 $ErrorActionPreference = "Stop"

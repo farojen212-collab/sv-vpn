@@ -674,7 +674,7 @@ class FreeConfigsService extends ChangeNotifier {
   }) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 5)
-      ..userAgent = 'TakVPN/1.1 (Android)';
+      ..userAgent = 'SVVPN/1.3 (Android)';
     _activeClients.add(client);
     try {
       final request = await client.getUrl(Uri.parse(url)).timeout(timeout);

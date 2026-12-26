@@ -99,7 +99,7 @@ class _UpdateCancelled implements Exception {
   const _UpdateCancelled();
 }
 
-/// Checks GitHub Releases for a newer TakVPN version, downloads the matching
+/// Checks GitHub Releases for a newer SV VPN version, downloads the matching
 /// APK and hands it to Android's package installer (in-place update).
 class UpdateService extends ChangeNotifier {
   static const _prefsLastCheck = 'update_last_check_ms';
@@ -271,7 +271,7 @@ class UpdateService extends ChangeNotifier {
         req.maxRedirects = 8;
         req.headers.set(
           HttpHeaders.userAgentHeader,
-          'TakVPN/$_currentVersionName',
+          'SVVPN/$_currentVersionName',
         );
         req.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
         final resp = await req.close().timeout(const Duration(seconds: 8));
@@ -302,7 +302,7 @@ class UpdateService extends ChangeNotifier {
       }
     }
     if (lastError != null) {
-      debugPrint('TakVPN update check failed: $lastError');
+      debugPrint('SVVPN update check failed: $lastError');
     }
     return null;
   }
@@ -419,7 +419,7 @@ class UpdateService extends ChangeNotifier {
         req.maxRedirects = 8;
         req.headers.set(
           HttpHeaders.userAgentHeader,
-          'TakVPN-Updater/$_currentVersionName',
+          'SVVPN-Updater/$_currentVersionName',
         );
         final resp = await req.close().timeout(const Duration(seconds: 20));
         if (resp.statusCode != HttpStatus.ok) {
@@ -534,7 +534,7 @@ class UpdateService extends ChangeNotifier {
         _pendingInstallPath = path;
         _pendingInstallSha = sha;
         _message =
-            'اجازهٔ «نصب برنامه‌های ناشناس» را به TakVPN بده؛ بعد از برگشت به برنامه، نصب ادامه پیدا می‌کند.';
+            'اجازهٔ «نصب برنامه‌های ناشناس» را به SV VPN بده؛ بعد از برگشت به برنامه، نصب ادامه پیدا می‌کند.';
       } else if (result == 'hash_mismatch') {
         _error = 'فایل دانلودشده سالم نیست (checksum mismatch). دوباره تلاش کن.';
         await _deleteQuietly(path);

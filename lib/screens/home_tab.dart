@@ -275,7 +275,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'TakVPN',
+                'SV VPN',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontSize: 22,
                       letterSpacing: 0.2,
@@ -1060,7 +1060,7 @@ class _NoticeCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'TakVPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگهای رایگان از منابع عمومی و کانالهای تلگرامی دریافت و با تست واقعی فیلتر میشوند؛ میتوانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از Orbot (تور) و اپهای رسمی استفاده کنی.',
+              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگهای رایگان از منابع عمومی و کانالهای تلگرامی دریافت و با تست واقعی فیلتر میشوند؛ میتوانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از Orbot (تور) و اپهای رسمی استفاده کنی.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.7),
             ),
           ),

@@ -33,10 +33,10 @@ jobs:
           if [ -f CHANGELOG.md ]; then
             changelog=$(tr '\r' ' ' < CHANGELOG.md | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')
           else
-            changelog="نسخه جدید TakVPN"
+            changelog="نسخه جدید SV VPN"
           fi
           printf '%s' "$changelog" > changelog.txt
-          echo "Building TakVPN $name+$code (tag v$name)"
+          echo "Building SV VPN $name+$code (tag v$name)"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -77,7 +77,7 @@ jobs:
           keyAlias=androiddebugkey
           keyPassword=android
           EOF
-          echo "Restored the TakVPN signing keystore and pinned it via android/key.properties"
+          echo "Restored the SV VPN signing keystore and pinned it via android/key.properties"
 
       - name: Install dependencies
         run: |
@@ -148,14 +148,14 @@ jobs:
           }
           out = pathlib.Path("release-assets/update.json")
           out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-          notes = [f"# TakVPN {name}", "", changelog, "", "## فایل‌ها", "", "| معماری | فایل | SHA-256 |", "|---|---|---|"]
+          notes = [f"# SV VPN {name}", "", changelog, "", "## فایل‌ها", "", "| معماری | فایل | SHA-256 |", "|---|---|---|"]
           for abi, fname, digest in rows:
               notes.append(f"| {abi} | `{fname}` | `{digest}` |")
           notes += [
               "",
-              f"نسخه: `{name}+{code}` (versionCode پایه `{code}`؛ split-per-abi: `{code * 1000 + 2}` / `{code * 1000 + 1}` / `{code * 1000 + 4}`).",
+              f"نسخه: `{name}+{code}` (versionCode پایه `{code}`؛ split-per-abi: `{2 * 1000 + code}` / `{1 * 1000 + code}` / `{4 * 1000 + code}`).",
               "",
-              "APKها با کلید debug ثابت TakVPN امضا شده‌اند. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به TakVPN بدهید.",
+              "APKها با کلید debug ثابت SV VPN امضا شده‌اند. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به SV VPN بدهید.",
           ]
           pathlib.Path("release-assets/RELEASE_NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
           print("Generated update.json:", json.dumps(manifest, ensure_ascii=False))
@@ -175,10 +175,10 @@ jobs:
             release-assets/update.json
           )
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "TakVPN $VERSION_NAME" --notes-file release-assets/RELEASE_NOTES.md --latest
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "SV VPN $VERSION_NAME" --notes-file release-assets/RELEASE_NOTES.md --latest
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "TakVPN $VERSION_NAME" --notes-file release-assets/RELEASE_NOTES.md --latest
+            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "SV VPN $VERSION_NAME" --notes-file release-assets/RELEASE_NOTES.md --latest
           fi
 
       - name: Sync update.json to main

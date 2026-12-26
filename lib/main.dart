@@ -28,13 +28,13 @@ Future<void> main() async {
       const SingBoxOptions(
         logMaxLines: 2000,
         android: SingBoxAndroidOptions(
-          notificationTitle: 'TakVPN',
+          notificationTitle: 'SV VPN',
           notificationContent: 'اتصال امن برقرار است',
           notificationIcon: 'ic_vpn',
           showTrafficInNotification: true,
           showStopAction: true,
           stopActionTitle: 'قطع اتصال',
-          sessionName: 'TakVPN',
+          sessionName: 'SV VPN',
         ),
       ),
     );
@@ -66,7 +66,7 @@ class TakVpnApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TakVPN',
+      title: 'SV VPN',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       locale: const Locale('fa', 'IR'),

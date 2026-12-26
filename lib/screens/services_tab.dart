@@ -217,7 +217,7 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
             const SectionTitle(
               'اپهای رسمی رایگان',
               subtitle:
-                  'این سرویسها شبکه رایگان خودشان را فقط از طریق اپ رسمی میدهند؛ TakVPN اپ رسمی را باز میکند.',
+                  'این سرویسها شبکه رایگان خودشان را فقط از طریق اپ رسمی میدهند؛ SV VPN اپ رسمی را باز میکند.',
             ),
             for (final app in _officialApps) ...[
               _OfficialAppCard(
@@ -259,7 +259,7 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
               color: AppColors.accent,
               name: 'Mask VPN (ماسک)',
               description:
-                  'سرویس ماسک معمولاً کانفیگ V2Ray/VLESS/VMess یا لینک اشتراک میدهد. لینک یا اشتراک آن را در تب «سرورها» اضافه کن تا واقعاً از داخل TakVPN وصل شود.',
+                  'سرویس ماسک معمولاً کانفیگ V2Ray/VLESS/VMess یا لینک اشتراک میدهد. لینک یا اشتراک آن را در تب «سرورها» اضافه کن تا واقعاً از داخل SV VPN وصل شود.',
               installed: null,
               primaryLabel: 'جستوجوی Mask VPN در گوگلپلی',
               onPrimary: () => _openPlaySearch('Mask VPN'),
@@ -365,7 +365,7 @@ class _TorCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'تور رایگان است، کانفیگ نمیخواهد و ترافیک کل دستگاه را از شبکه تور عبور میدهد. در اندروید، Orbot (اپ رسمی تور) این کار را با VpnService انجام میدهد؛ TakVPN آن را باز و راهنمایی میکند.',
+            'تور رایگان است، کانفیگ نمیخواهد و ترافیک کل دستگاه را از شبکه تور عبور میدهد. در اندروید، Orbot (اپ رسمی تور) این کار را با VpnService انجام میدهد؛ SV VPN آن را باز و راهنمایی میکند.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
           const SizedBox(height: 16),
@@ -607,14 +607,14 @@ class _WhyNote extends StatelessWidget {
               const Icon(Icons.help_outline_rounded, color: AppColors.primary, size: 19),
               const SizedBox(width: 8),
               Text(
-                'چرا Lantern، Psiphon و Geph داخل خود TakVPN نیستند؟',
+                'چرا Lantern، Psiphon و Geph داخل خود SV VPN نیستند؟',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'شبکه رایگان این سرویسها متعلق به خودشان است و فقط از طریق اپ رسمی یا کلید اختصاصی خودشان در دسترس است. TakVPN برای آنها میانبر رسمی گذاشته تا اتصال واقعی و قانونی باشد، و برای کانفیگهای V2Ray/Outline/Argo/Mask/Mami هسته واقعی sing-box را داخل خودش اجرا میکند.',
+            'شبکه رایگان این سرویسها متعلق به خودشان است و فقط از طریق اپ رسمی یا کلید اختصاصی خودشان در دسترس است. SV VPN برای آنها میانبر رسمی گذاشته تا اتصال واقعی و قانونی باشد، و برای کانفیگهای V2Ray/Outline/Argo/Mask/Mami هسته واقعی sing-box را داخل خودش اجرا میکند.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
         ],
