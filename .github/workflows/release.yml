@@ -1,0 +1,169 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version from pubspec and changelog
+        id: meta
+        run: |
+          set -euo pipefail
+          ver=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*//' | tr -d '\r')
+          name="${ver%%+*}"
+          code="${ver##*+}"
+          if ! [[ "$code" =~ ^[0-9]+$ ]]; then
+            echo "Invalid version in pubspec.yaml: $ver"
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+          if [ -f CHANGELOG.md ]; then
+            changelog=$(tr '\r' ' ' < CHANGELOG.md | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')
+          else
+            changelog="نسخه جدید TakVPN"
+          fi
+          printf '%s' "$changelog" > changelog.txt
+          echo "Building TakVPN $name+$code (tag v$name)"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      - name: Restore signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.TAKVPN_DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Restored the TakVPN signing keystore"
+          else
+            echo "::warning::TAKVPN_DEBUG_KEYSTORE_B64 secret is not set; a fresh debug key will be generated and in-place updates may fail the signature check"
+          fi
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          # The local lockfile points at the Flutter China mirror; GitHub runners
+          # fetch the same packages (same sha256) directly from pub.dev.
+          sed -i 's#https://pub.flutter-io.cn#https://pub.dev#g' pubspec.lock
+          flutter pub get
+
+      - name: Analyze and test
+        run: |
+          flutter analyze --no-pub
+          flutter test --no-pub
+
+      - name: Build split release APKs
+        run: flutter build apk --release --split-per-abi --no-pub
+
+      - name: Prepare release assets and update.json
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.name }}
+          VERSION_CODE: ${{ steps.meta.outputs.code }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp build/app/outputs/flutter-apk/app-*-release.apk release-assets/
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib
+          name = os.environ["VERSION_NAME"]
+          code = int(os.environ["VERSION_CODE"])
+          tag = os.environ["TAG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          changelog = pathlib.Path("changelog.txt").read_text(encoding="utf-8").strip()
+          abis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+          apk_urls = {}
+          sha = {}
+          rows = []
+          for abi in abis:
+              fname = f"app-{abi}-release.apk"
+              path = pathlib.Path("release-assets") / fname
+              if not path.exists():
+                  raise SystemExit(f"missing {path}")
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              apk_urls[abi] = f"https://github.com/{repo}/releases/download/{tag}/{fname}"
+              sha[abi] = digest
+              rows.append((abi, fname, digest))
+          manifest = {
+              "versionCode": code,
+              "versionName": name,
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "changelog": changelog,
+              "apkUrls": apk_urls,
+              "sha256": sha,
+          }
+          out = pathlib.Path("release-assets/update.json")
+          out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          notes = [f"# TakVPN {name}", "", changelog, "", "## فایل‌ها", "", "| معماری | فایل | SHA-256 |", "|---|---|---|"]
+          for abi, fname, digest in rows:
+              notes.append(f"| {abi} | `{fname}` | `{digest}` |")
+          notes += [
+              "",
+              f"نسخه: `{name}+{code}` (versionCode پایه `{code}`؛ split-per-abi: `{code * 1000 + 2}` / `{code * 1000 + 1}` / `{code * 1000 + 4}`).",
+              "",
+              "APKها با کلید debug ثابت TakVPN امضا شده‌اند. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به TakVPN بدهید.",
+          ]
+          pathlib.Path("release-assets/RELEASE_NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
+          print("Generated update.json:", json.dumps(manifest, ensure_ascii=False))
+          PY
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION_NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          set -euo pipefail
+          assets=(
+            release-assets/app-arm64-v8a-release.apk
+            release-assets/app-armeabi-v7a-release.apk
+            release-assets/app-x86_64-release.apk
+            release-assets/update.json
+          )
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "TakVPN $VERSION_NAME" --notes-file release-assets/RELEASE_NOTES.md --latest
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "TakVPN $VERSION_NAME" --notes-file release-assets/RELEASE_NOTES.md --latest
+          fi
+
+      - name: Sync update.json to main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          cp release-assets/update.json update.json
+          if git diff --quiet -- update.json; then
+            echo "update.json on main is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          git commit -m "chore: update update.json for ${{ steps.meta.outputs.tag }}"
+          git push origin main
