@@ -1,7 +1,7 @@
 {
   "versionCode": 3,
   "versionName": "1.2.0",
-  "publishedAt": "2026-12-26T15:50:11Z",
+  "publishedAt": "2026-12-26T16:17:00Z",
   "changelog": "افزودن اعلان و نصب آپدیت درون‌برنامه‌ای از GitHub Releases، بخش «ارتباط با سازنده» (ایمیل farojen212@gmail.com و تلگرام @Sinasrcv) و بهبود پایداری.",
   "apkUrls": {
     "arm64-v8a": "https://github.com/farojen212-collab/takvpn/releases/download/v1.2.0/app-arm64-v8a-release.apk",
@@ -9,8 +9,8 @@
     "x86_64": "https://github.com/farojen212-collab/takvpn/releases/download/v1.2.0/app-x86_64-release.apk"
   },
   "sha256": {
-    "arm64-v8a": "5cc972a861cfdc9f0cfde47e8a8d7ba2826dbe2a630c57c4b0b1eedf39fbe763",
-    "armeabi-v7a": "0d622028c45e056ce6f3e3a9af3916debac0030cd62816910423e934e6554a54",
-    "x86_64": "b8aec43e34dfcb22223dc1b85d627b4e962cd65260348bb74327b9fc4e188fc8"
+    "arm64-v8a": "86a1fcc10633f932f8f51fcb468b4a7b4acac81f6a2c4ceae8ad926f73b6d10b",
+    "armeabi-v7a": "f7c9331745628c6e7ba19e7f83c162aac1583940a108fbe76de925d9b9f1daa1",
+    "x86_64": "60563677cda0c6e8acbb72ab85ed474901ccd821a83ec7935c009036c5cee256"
   }
 }
