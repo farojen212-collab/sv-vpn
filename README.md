@@ -135,23 +135,38 @@ flutter build apk --release --split-per-abi
 مراحل انتشار نسخهٔ جدید (مثلاً `1.3.0+4`):
 
 ۱. نسخه را در `pubspec.yaml` (مثلاً `version: 1.3.0+4`) و هم‌زمان
-   `kAppVersionName` / `kAppVersionCode` را در `lib/app_info.dart` به‌روز کن.
-   `versionCode` در `update.json` همان عدد بعد از `+` است (بدون ضریب ۱۰۰۰
-   مربوط به split-per-abi؛ برنامه خودش `versionCode` خام اندروید را تقسیم بر
-   ۱۰۰۰ می‌کند).
-۲. APKها را بساز و در `release/` کپی کن:
-   `flutter build apk --release --split-per-abi --no-pub`
-۳. `update.json` را بساز (SHA-256 و لینک دانلود هر سه APK را خودش محاسبه می‌کند):
+   `kAppVersionName` / `kAppVersionCode` را در `lib/app_info.dart` به‌روز کن و
+   متن تغییرات را در `CHANGELOG.md` بنویس. `versionCode` در `update.json` همان
+   عدد بعد از `+` است (بدون ضریب ۱۰۰۰ مربوط به split-per-abi؛ برنامه خودش
+   `versionCode` خام اندروید را تقسیم بر ۱۰۰۰ می‌کند).
+۲. تغییرات را روی `main` push کن و تگ نسخه را بزن:
+   ```powershell
+   git add -A
+   git commit -m "TakVPN 1.3.0"
+   git push origin main
+   git tag v1.3.0
+   git push origin v1.3.0
+   ```
+۳. از این به بعد همه‌چیز خودکار است: ورک‌فلو `.github/workflows/release.yml`
+   روی گیت‌هاب با همان کلید امضا (secret `TAKVPN_DEBUG_KEYSTORE_B64`) APKها را
+   می‌سازد، analyze و test را اجرا می‌کند، `update.json` را با SHA-256 و لینک‌های
+   همان تگ می‌سازد، GitHub Release را با سه APK و `update.json` منتشر می‌کند و
+   `update.json` شاخهٔ `main` را هم به‌روز می‌کند. (با `workflow_dispatch` هم
+   می‌توان دستی اجرا کرد.)
+۴. اگر می‌خواهی نسخه را دستی و از روی APKهای پوشهٔ `release/` منتشر کنی:
    ```powershell
    .\tool\make_update_json.ps1 -VersionName 1.3.0 -VersionCode 4 -Changelog "تغییرات این نسخه"
-   ```
-۴. Release را با `gh` بساز و APKها و `update.json` را آپلود کن:
-   ```powershell
-   gh release create v1.3.0 release/app-arm64-v8a-release.apk release/app-armeabi-v7a-release.apk release/app-x86_64-release.apk --repo farojen212-collab/takvpn --title "TakVPN 1.3.0" --notes "تغییرات این نسخه"
+   gh release create v1.3.0 release/app-arm64-v8a-release.apk release/app-armeabi-v7a-release.apk release/app-x86_64-release.apk --repo farojen212-collab/takvpn --title "TakVPN 1.3.0" --notes-file CHANGELOG.md
    gh release upload v1.3.0 update.json --repo farojen212-collab/takvpn --clobber
    ```
-۵. `update.json` و تغییرات کد را در شاخهٔ `main` مخزن هم commit و push کن تا
-   آدرس جایگزین `raw.githubusercontent.com` هم به‌روز باشد.
+   و `update.json` و تغییرات کد را در `main` هم commit و push کن.
+
+> ⚠️ کلید امضا: نسخه‌های محلی و ورک‌فلو هر دو با یک کلید debug ثابت (اثر انگشت
+> گواهی `AE:FF:91:37:…:B9:54`) امضا می‌شوند تا آپدیت روی نسخهٔ نصب‌شده رد نشود.
+> این کلید به‌صورت secret در مخزن گیت‌هاب ذخیره شده است
+> (`TAKVPN_DEBUG_KEYSTORE_B64`). اگر روزی keystore را عوض کردی، کاربران باید یک
+> بار برنامه را حذف و نسخهٔ جدید را نصب کنند. برای انتشار عمومی، یک keystore
+> خصوصی واقعی بساز و همان را در CI هم استفاده کن.
 
 ساختار `update.json`:
 
