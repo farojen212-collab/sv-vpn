@@ -406,6 +406,41 @@ class _ServersTabState extends State<ServersTab> {
     showAppSnack(context, outcome.message, error: !outcome.success);
   }
 
+  Future<void> _addTelegramChannel() async {
+    final service = widget.app.freeConfigs;
+    if (service.syncing) return;
+    final input = await promptText(
+      context,
+      title: 'افزودن کانال عمومی تلگرام',
+      hint: '@channel_username یا https://t.me/channel_username',
+      helper:
+          'فقط کانال‌های عمومی که آیدی @ دارند بدون ورود به حساب خوانده می‌شوند. برای کانال خصوصی، پست را از تلگرام به SV VPN اشتراک‌گذاری (Share) کن.',
+      confirmLabel: 'افزودن',
+    );
+    if (input == null || !mounted) return;
+    final error = await service.addTelegramChannel(input);
+    if (!mounted) return;
+    if (error != null) {
+      showAppSnack(context, error, error: true);
+      return;
+    }
+    showAppSnack(context, 'کانال اضافه شد؛ در حال دریافت کانفیگ‌ها…');
+    await _syncFree();
+  }
+
+  Future<void> _removeTelegramChannel(String channel) async {
+    final ok = await confirmAction(
+      context,
+      title: 'حذف کانال',
+      message: 'کانال @$channel از فهرست دریافت کانفیگ‌ها حذف شود؟',
+      confirmLabel: 'حذف',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await widget.app.freeConfigs.removeTelegramChannel(channel);
+    if (mounted) showAppSnack(context, 'کانال @$channel حذف شد.');
+  }
+
   Future<void> _clearFree() async {
     final service = widget.app.freeConfigs;
     if (service.syncing) return;
@@ -621,6 +656,13 @@ class _ServersTabState extends State<ServersTab> {
                       onSync: _syncFree,
                       onClear: _clearFree,
                       onConnectFastest: _connectFastestFree,
+                    ),
+                    const SizedBox(height: 12),
+                    _TelegramChannelsCard(
+                      service: widget.app.freeConfigs,
+                      onAdd: _addTelegramChannel,
+                      onRemove: _removeTelegramChannel,
+                      onSync: _syncFree,
                     ),
                     const SizedBox(height: 16),
                     if (_subscriptions.isNotEmpty)
@@ -989,7 +1031,192 @@ class _FreeConfigsCard extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'این کانفیگ‌ها عمومی و ناشناس‌اند؛ ممکن است ناپایدار باشند یا ترافیک را ثبت کنند. برای کارهای حساس استفاده نکن. کانال‌های تلگرامی در ایران بدون VPN باز نمی‌شوند؛ به همین دلیل بیشتر منابع از آینه‌های گیت‌هاب خوانده می‌شوند.',
+                        'این کانفیگ‌ها عمومی و ناشناس‌اند؛ ممکن است ناپایدار باشند یا ترافیک را ثبت کنند. برای کارهای حساس استفاده نکن. کانال‌های تلگرامی در ایران بدون VPN باز نمی‌شوند؛ برنامه علاوه بر خود تلگرام، از آینهٔ RSS و آینه‌های گیت‌هاب هم استفاده می‌کند، ولی اگر دریافت ناموفق بود پست را از تلگرام به SV VPN Share کن.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          height: 1.7,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TelegramChannelsCard extends StatelessWidget {
+  const _TelegramChannelsCard({
+    required this.service,
+    required this.onAdd,
+    required this.onRemove,
+    required this.onSync,
+  });
+
+  final FreeConfigsService service;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onRemove;
+  final VoidCallback onSync;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) {
+        final channels = service.telegramChannels;
+        final failed = service.failedTelegramChannels;
+        final syncing = service.syncing;
+        return AppCard(
+          borderColor: AppColors.primary.withValues(alpha: 0.24),
+          color: AppColors.primary.withValues(alpha: 0.025),
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.send_rounded,
+                      color: AppColors.primary,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Flexible(
+                              child: Text(
+                                'کانال‌های تلگرام من',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Vazirmatn',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const InfoBadge(
+                              label: 'عمومی',
+                              color: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'آیدی کانال‌های عمومی تلگرام را اضافه کن تا همراه بروزرسانی، پست‌های اخیرشان خوانده و کانفیگ‌هایشان استخراج و تست شود.',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            height: 1.6,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'کانال‌های پیش‌فرض: ${FreeConfigsService.builtinTelegramChannels.map((c) => '@$c').join('، ')}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: AppColors.muted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (channels.isEmpty)
+                Text(
+                  'هنوز کانال شخصی اضافه نکرده‌ای.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final channel in channels)
+                      InputChip(
+                        label: Text(
+                          '@$channel',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onDeleted: syncing ? null : () => onRemove(channel),
+                        deleteIcon: const Icon(Icons.close_rounded, size: 16),
+                        deleteButtonTooltipMessage: 'حذف کانال',
+                      ),
+                  ],
+                ),
+              if (failed.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'دریافت از این کانال‌ها ناموفق بود: ${failed.map((c) => '@$c').join('، ')}. ممکن است در شبکهٔ فعلی فیلتر باشند؛ پست‌ها را با Share اضافه کن.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: AppColors.danger,
+                    height: 1.6,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: syncing ? null : onAdd,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('افزودن کانال'),
+                  ),
+                  TextButton.icon(
+                    onPressed: syncing ? null : onSync,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('بروزرسانی کانال‌ها'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.accent.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.ios_share_rounded,
+                      color: AppColors.accent,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'برای کانال‌های خصوصی یا وقتی تلگرام فیلتر است: در تلگرام روی پست موردنظر «Share» بزن و «SV VPN» را انتخاب کن؛ کانفیگ‌ها و لینک‌های اشتراکش مستقیم وارد برنامه می‌شوند.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontSize: 11,
                           height: 1.7,

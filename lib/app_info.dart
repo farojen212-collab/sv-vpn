@@ -4,13 +4,13 @@
 /// The installed version is also read from Android at runtime, so the update
 /// check always compares against the real installed version.
 const String kAppName = 'SV VPN';
-const String kAppVersionName = '1.4.0';
+const String kAppVersionName = '1.4.1';
 
 /// Base versionCode from `pubspec.yaml`. 1.3.0 used 1000 so builds made by the
 /// earlier updater (which decoded raw split-per-abi codes as `raw / 1000`) could
 /// still validate and install that release in place; every later release uses
 /// 1001, 1002, ... so installed 1.3.0+ devices see it as newer.
-const int kAppVersionCode = 1001;
+const int kAppVersionCode = 1002;
 
 /// Contact developer.
 const String kContactEmail = 'farojen212@gmail.com';

@@ -101,6 +101,21 @@ class FreeSyncOutcome {
   final int sourcesTotal;
 }
 
+/// Config links and subscription URLs extracted from text shared into SV VPN
+/// (for example a Telegram post forwarded through Android's share sheet).
+class SharedImportContent {
+  const SharedImportContent({
+    required this.configLinks,
+    required this.subscriptionUrls,
+  });
+
+  final List<String> configLinks;
+  final List<String> subscriptionUrls;
+
+  bool get isEmpty => configLinks.isEmpty && subscriptionUrls.isEmpty;
+  int get total => configLinks.length + subscriptionUrls.length;
+}
+
 /// Fetches public proxy configs (collected from Telegram channels by public
 /// aggregators), tests every candidate with a real HTTP request through the
 /// proxy and keeps only the fastest working ones in a dedicated group.
@@ -118,6 +133,14 @@ class FreeConfigsService extends ChangeNotifier {
   static const _prefsLastAttempt = 'free_configs_last_attempt_ms';
   static const _prefsSummary = 'free_configs_summary';
   static const _prefsAuto = 'free_configs_auto';
+  static const _prefsTelegramChannels = 'free_configs_telegram_channels';
+
+  /// Public channels that are always read when syncing (without an account).
+  static const builtinTelegramChannels = <String>[
+    'Farah_VPN',
+    'ConfigsHUB',
+    'GalaxyMVPN',
+  ];
 
   static const syncInterval = Duration(hours: 24);
   static const _retryDelay = Duration(minutes: 30);
@@ -131,9 +154,9 @@ class FreeConfigsService extends ChangeNotifier {
   final _random = Random();
 
   /// Public sources. Most are GitHub repositories whose workflows scrape
-  /// Telegram channels every few minutes; the `t.me/s/...` entries fetch a few
-  /// channels directly when Telegram is reachable.
-  static const sources = <FreeConfigSource>[
+  /// Telegram channels every few minutes; the Telegram entries fetch a few
+  /// public channels directly (with an RSS bridge fallback) when reachable.
+  static final sources = <FreeConfigSource>[
     FreeConfigSource(
       id: 'bahemmat-tested',
       title: 'V2ray-Collector (تست‌شده)',
@@ -226,7 +249,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tg-farah',
       title: 'تلگرام: Farah_VPN',
-      urls: ['https://t.me/s/Farah_VPN'],
+      urls: _telegramUrls('Farah_VPN'),
       maxBytes: 200 * 1024,
       telegram: true,
       optional: true,
@@ -234,7 +257,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tg-configshub',
       title: 'تلگرام: ConfigsHUB',
-      urls: ['https://t.me/s/ConfigsHUB'],
+      urls: _telegramUrls('ConfigsHUB'),
       maxBytes: 200 * 1024,
       telegram: true,
       optional: true,
@@ -242,12 +265,20 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tg-galaxy',
       title: 'تلگرام: GalaxyMVPN',
-      urls: ['https://t.me/s/GalaxyMVPN'],
+      urls: _telegramUrls('GalaxyMVPN'),
       maxBytes: 200 * 1024,
       telegram: true,
       optional: true,
     ),
   ];
+
+  /// Public preview of a channel plus an RSS bridge fallback. `t.me` itself is
+  /// filtered in Iran, so the second URL gives the fetch another chance when
+  /// the RSS bridge is reachable.
+  static List<String> _telegramUrls(String channel) => [
+        'https://t.me/s/$channel',
+        'https://tg.i-c-a.su/rss/$channel',
+      ];
 
   SharedPreferences? _prefs;
   StreamSubscription<SingBoxConnectionState>? _stateSub;
@@ -269,6 +300,8 @@ class FreeConfigsService extends ChangeNotifier {
   FreeSyncSummary? _summary;
   String? _error;
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
+  List<String> _telegramChannels = [];
+  List<String> _failedTelegramChannels = [];
 
   bool get syncing => _running;
   bool get autoEnabled => _autoEnabled;
@@ -282,6 +315,83 @@ class FreeConfigsService extends ChangeNotifier {
   DateTime? get lastAttempt => _lastAttempt;
   FreeSyncSummary? get summary => _summary;
   String? get error => _error;
+
+  /// User-added public Telegram channels (usernames without `@`).
+  List<String> get telegramChannels => List.unmodifiable(_telegramChannels);
+
+  /// User-added channels that could not be fetched during the last sync.
+  List<String> get failedTelegramChannels =>
+      List.unmodifiable(_failedTelegramChannels);
+
+  List<FreeConfigSource> get _activeSources => [
+        ...sources,
+        for (final channel in _telegramChannels)
+          FreeConfigSource(
+            id: 'tg-custom-${channel.toLowerCase()}',
+            title: 'تلگرام: @$channel',
+            urls: _telegramUrls(channel),
+            maxBytes: 220 * 1024,
+            telegram: true,
+            optional: true,
+          ),
+      ];
+
+  /// Normalizes a public channel username or link to its bare username.
+  /// Returns null for private invite links or invalid input.
+  static String? normalizeTelegramChannel(String raw) {
+    var value = raw.trim();
+    if (value.isEmpty) return null;
+    value = value.replaceAll(RegExp(r'^https?://', caseSensitive: false), '');
+    value = value.replaceAll(RegExp(r'^www\.', caseSensitive: false), '');
+    value = value.replaceAll(
+      RegExp(r'^(t|telegram)\.me/', caseSensitive: false),
+      '',
+    );
+    value = value.replaceAll(RegExp(r'^s/', caseSensitive: false), '');
+    value = value.replaceAll(RegExp(r'[?#].*$'), '');
+    value = value.replaceAll(RegExp(r'/+$'), '');
+    if (value.startsWith('@')) value = value.substring(1);
+    value = value.trim();
+    if (value.contains('/')) return null;
+    if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]{3,31}$').hasMatch(value)) return null;
+    return value;
+  }
+
+  Future<String?> addTelegramChannel(String raw) async {
+    if (_running) return 'اول صبر کن بروزرسانی فعلی تمام شود.';
+    final channel = normalizeTelegramChannel(raw);
+    if (channel == null) {
+      return 'آیدی کانال درست نیست. یک آیدی عمومی مثل @MyChannel یا https://t.me/MyChannel وارد کن.';
+    }
+    final lower = channel.toLowerCase();
+    final exists = builtinTelegramChannels.any((c) => c.toLowerCase() == lower) ||
+        _telegramChannels.any((c) => c.toLowerCase() == lower);
+    if (exists) return 'این کانال از قبل در فهرست است.';
+    _telegramChannels = [..._telegramChannels, channel];
+    await _saveTelegramChannels();
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> removeTelegramChannel(String channel) async {
+    if (_running) return;
+    final lower = channel.toLowerCase();
+    final next = _telegramChannels
+        .where((c) => c.toLowerCase() != lower)
+        .toList(growable: false);
+    if (next.length == _telegramChannels.length) return;
+    _telegramChannels = next;
+    _failedTelegramChannels =
+        _failedTelegramChannels.where((c) => c.toLowerCase() != lower).toList();
+    await _saveTelegramChannels();
+    notifyListeners();
+  }
+
+  Future<void> _saveTelegramChannels() async {
+    try {
+      await _prefs?.setStringList(_prefsTelegramChannels, _telegramChannels);
+    } catch (_) {}
+  }
 
   /// Set by [AppState]: true while an embedded WARP/Psiphon/Tor core is
   /// starting, connected or stopping.
@@ -307,6 +417,19 @@ class FreeConfigsService extends ChangeNotifier {
         _lastAttempt = DateTime.fromMillisecondsSinceEpoch(lastAttemptMs);
       }
       _autoEnabled = prefs.getBool(_prefsAuto) ?? true;
+      final savedChannels = prefs.getStringList(_prefsTelegramChannels);
+      if (savedChannels != null) {
+        final seen = <String>{};
+        final restored = <String>[];
+        for (final raw in savedChannels) {
+          final channel = normalizeTelegramChannel(raw);
+          if (channel == null) continue;
+          if (!seen.add(channel.toLowerCase())) continue;
+          restored.add(channel);
+        }
+        _telegramChannels = restored;
+      }
+      _sourcesTotal = _activeSources.length;
       final summaryJson = prefs.getString(_prefsSummary);
       if (summaryJson != null && summaryJson.isNotEmpty) {
         final decoded = jsonDecode(summaryJson);
@@ -433,7 +556,8 @@ class FreeConfigsService extends ChangeNotifier {
     _total = 0;
     _working = 0;
     _sourcesDone = 0;
-    _sourcesTotal = sources.length;
+    _sourcesTotal = _activeSources.length;
+    _failedTelegramChannels = [];
     _lastAttempt = DateTime.now();
     unawaited(_saveMeta());
     notifyListeners();
@@ -468,6 +592,12 @@ class FreeConfigsService extends ChangeNotifier {
       );
     }
 
+    _failedTelegramChannels = [
+      for (final r in results)
+        if (r.source.id.startsWith('tg-custom-') && !r.ok)
+          r.source.title.replaceFirst('تلگرام: @', ''),
+    ];
+    final sourcesTotal = _sourcesTotal;
     final sourcesOk = results.where((r) => r.ok).length;
     final candidates = _parseSources(results);
     if (candidates.isEmpty) {
@@ -480,7 +610,7 @@ class FreeConfigsService extends ChangeNotifier {
         success: false,
         message: message,
         sourcesOk: sourcesOk,
-        sourcesTotal: sources.length,
+        sourcesTotal: sourcesTotal,
       );
     }
 
@@ -509,7 +639,7 @@ class FreeConfigsService extends ChangeNotifier {
         message: message,
         tested: _tested,
         sourcesOk: sourcesOk,
-        sourcesTotal: sources.length,
+        sourcesTotal: sourcesTotal,
       );
     }
 
@@ -563,7 +693,7 @@ class FreeConfigsService extends ChangeNotifier {
       working: newConfigs.length,
       tested: _tested,
       sourcesOk: sourcesOk,
-      sourcesTotal: sources.length,
+      sourcesTotal: sourcesTotal,
       candidates: candidates.length,
       timestamp: now,
     );
@@ -578,7 +708,7 @@ class FreeConfigsService extends ChangeNotifier {
       working: newConfigs.length,
       tested: _tested,
       sourcesOk: sourcesOk,
-      sourcesTotal: sources.length,
+      sourcesTotal: sourcesTotal,
     );
   }
 
@@ -638,7 +768,7 @@ class FreeConfigsService extends ChangeNotifier {
     final results = <_SourceResult>[];
     var done = 0;
     await Future.wait(
-      sources.map((source) async {
+      _activeSources.map((source) async {
         final result = await _fetchSource(source);
         results.add(result);
         done++;
@@ -889,6 +1019,21 @@ class FreeConfigsService extends ChangeNotifier {
     caseSensitive: false,
   );
 
+  static final _httpUrlPattern = RegExp(
+    r'''https?://[^\s<>"'`\\]+''',
+    caseSensitive: false,
+  );
+
+  static const _telegramHosts = <String>{
+    't.me',
+    'www.t.me',
+    'telegram.me',
+    'www.telegram.me',
+    'telegram.dog',
+    'www.telegram.dog',
+    'telesco.pe',
+  };
+
   static List<String> _extractLinks(String text) {
     final links = <String>[];
     for (final match in _linkPattern.allMatches(text)) {
@@ -899,6 +1044,46 @@ class FreeConfigsService extends ChangeNotifier {
       if (link.length > 12) links.add(link);
     }
     return links;
+  }
+
+  /// Extracts proxy configs and non-Telegram http(s) links (potential
+  /// subscription URLs) from text shared into the app, e.g. from Telegram.
+  static SharedImportContent parseSharedContent(String raw) {
+    final text = _unescapeHtml(raw);
+    final configLinks = <String>[];
+    final seenConfigs = <String>{};
+    for (final link in _extractLinks(text)) {
+      final key = _linkKey(link);
+      if (key.isEmpty || !seenConfigs.add(key)) continue;
+      try {
+        if (SingBoxShareLink.tryParse(link) == null) continue;
+      } catch (_) {
+        continue;
+      }
+      configLinks.add(link);
+    }
+
+    final subscriptionUrls = <String>[];
+    final seenUrls = <String>{};
+    for (final match in _httpUrlPattern.allMatches(text)) {
+      var url = match.group(0)!;
+      while (url.isNotEmpty && '.,;)]}!?'.contains(url[url.length - 1])) {
+        url = url.substring(0, url.length - 1);
+      }
+      final uri = Uri.tryParse(url);
+      if (uri == null) continue;
+      if (!uri.isScheme('http') && !uri.isScheme('https')) continue;
+      if (uri.host.isEmpty) continue;
+      if (_telegramHosts.contains(uri.host.toLowerCase())) continue;
+      if (!seenUrls.add(url)) continue;
+      subscriptionUrls.add(url);
+      if (subscriptionUrls.length >= 10) break;
+    }
+
+    return SharedImportContent(
+      configLinks: configLinks,
+      subscriptionUrls: subscriptionUrls,
+    );
   }
 
   static String _unescapeHtml(String input) {

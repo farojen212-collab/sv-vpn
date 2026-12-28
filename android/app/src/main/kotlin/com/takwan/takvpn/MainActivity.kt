@@ -22,13 +22,27 @@ import java.security.MessageDigest
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "com.takwan.takvpn/native"
+    private var nativeChannel: MethodChannel? = null
+    private var pendingSharedText: String? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureShareIntent(intent, notify = true)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         EmbeddedCores.attach(applicationContext)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        nativeChannel = channel
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "consumeSharedText" -> {
+                        val text = pendingSharedText
+                        pendingSharedText = null
+                        result.success(text)
+                    }
                     "embeddedStatus" -> result.success(EmbeddedCores.status())
                     "embeddedStart" -> {
                         val kind = call.argument<String>("kind") ?: ""
@@ -61,6 +75,28 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Cold start from a share sheet: keep the text until Dart consumes it.
+        captureShareIntent(intent, notify = false)
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return null
+        val type = intent.type ?: return null
+        if (!type.startsWith("text/")) return null
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        if (text.isNullOrBlank()) return null
+        return text
+    }
+
+    private fun captureShareIntent(intent: Intent?, notify: Boolean) {
+        val text = extractSharedText(intent) ?: return
+        pendingSharedText = text
+        if (notify) {
+            try {
+                nativeChannel?.invokeMethod("onSharedText", null)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun isPackageInstalled(pkg: String): Boolean {

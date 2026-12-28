@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:takvpn/services/free_configs_service.dart';
 import 'package:takvpn/services/update_service.dart';
 import 'package:takvpn/utils/format.dart';
 
@@ -52,5 +53,36 @@ void main() {
     });
     expect(info.urlForAbi('arm64-v8a'), 'https://example.com/universal.apk');
     expect(info.shaForAbi('x86_64'), 'cc');
+  });
+
+  test('normalizeTelegramChannel accepts public usernames and links', () {
+    expect(FreeConfigsService.normalizeTelegramChannel('@Farah_VPN'), 'Farah_VPN');
+    expect(
+      FreeConfigsService.normalizeTelegramChannel('https://t.me/ConfigsHUB?x=1'),
+      'ConfigsHUB',
+    );
+    expect(
+      FreeConfigsService.normalizeTelegramChannel('t.me/s/GalaxyMVPN/'),
+      'GalaxyMVPN',
+    );
+    expect(FreeConfigsService.normalizeTelegramChannel('https://t.me/+invite'), isNull);
+    expect(
+      FreeConfigsService.normalizeTelegramChannel('https://t.me/joinchat/abc'),
+      isNull,
+    );
+    expect(FreeConfigsService.normalizeTelegramChannel('bad name'), isNull);
+  });
+
+  test('parseSharedContent extracts configs and subscription URLs', () {
+    const vless =
+        'vless://11111111-2222-3333-4444-555555555555@example.com:443?encryption=none&security=tls&type=ws#Test';
+    final content = FreeConfigsService.parseSharedContent(
+      'پست کانال:\n$vless\nاشتراک: https://sub.example.com/link?token=abc&amp;x=1\nکانال: https://t.me/SomeChannel/12\nتکرار: $vless',
+    );
+    expect(content.configLinks, [vless]);
+    expect(
+      content.subscriptionUrls,
+      ['https://sub.example.com/link?token=abc&x=1'],
+    );
   });
 }

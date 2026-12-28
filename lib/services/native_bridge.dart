@@ -161,4 +161,26 @@ class NativeBridge {
       return null;
     }
   }
+
+  /// Returns the text shared into SV VPN (Android share sheet) and clears it.
+  static Future<String?> consumeSharedText() async {
+    try {
+      return await _channel.invokeMethod<String>('consumeSharedText');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Registers [listener] to be called when a new text is shared while the app
+  /// is already running. Temporary handler for the native channel.
+  static void setSharedTextListener(void Function()? listener) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onSharedText') {
+        listener?.call();
+      }
+      return null;
+    });
+  }
 }
