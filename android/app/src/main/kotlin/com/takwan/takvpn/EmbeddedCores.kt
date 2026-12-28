@@ -13,18 +13,22 @@ import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
 /**
- * Runs the bundled open-source cores from Aether v2.5.0 as child processes
- * and exposes each one as a loopback SOCKS5 proxy that sing-box dials:
+ * Runs the bundled open-source cores as child processes and exposes each one as
+ * a loopback SOCKS5 proxy that sing-box dials:
  *
  *  - warp:    Aether -> Cloudflare WARP (MASQUE / HTTP/3)
  *  - psiphon: Aether --psiphon-only -> psiphon-tunnel-core (libpsiphon.so)
  *  - tor:     Aether --tor-only -> Arti + lyrebird pluggable transports
+ *  - geph:    Geph's unmodified official libgeph.so (ISC-licensed), configured
+ *             with a local SOCKS5 listener and a private unix-socket control
+ *             endpoint; a free account code is created once through Geph's
+ *             proof-of-work registration and kept in the app's private files.
  *
  * The executables live in the app's private nativeLibraryDir as
- * libaether.so / libpsiphon.so / liblyrebird.so (extracted by Android from
- * the APK at install time). The proxy port only starts accepting connections
- * once the core has validated a path out, so a successful SOCKS5 greeting is
- * a real readiness signal.
+ * libaether.so / libpsiphon.so / liblyrebird.so / libgeph.so (extracted by
+ * Android from the APK at install time). The proxy port only starts accepting
+ * connections once the core has validated a path out, so a successful SOCKS5
+ * greeting is a real readiness signal.
  *
  * Everything here is intentionally independent of Flutter; MainActivity maps
  * the methods onto the existing "com.takwan.takvpn/native" method channel.
@@ -33,10 +37,13 @@ object EmbeddedCores {
     private const val LIB_AETHER = "libaether.so"
     private const val LIB_PSIPHON = "libpsiphon.so"
     private const val LIB_LYREBIRD = "liblyrebird.so"
+    private const val LIB_GEPH = GephCore.LIB_GEPH
     private const val MAX_LOG_LINES = 120
     private const val MAX_LOG_LINE_CHARS = 320
+    private const val GEPH_REGISTRATION_TIMEOUT_MS = 9 * 60_000L
+    private const val GEPH_CONNECT_TIMEOUT_MS = 4 * 60_000L
 
-    private val KINDS = setOf("warp", "psiphon", "tor")
+    private val KINDS = setOf("warp", "psiphon", "tor", "geph")
     private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
     private val PERCENT_RE = Regex("""(?<!\d)(\d{1,3})\s*%""")
     private val ANSI_RE = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
@@ -48,6 +55,7 @@ object EmbeddedCores {
 
     @Volatile private var appContext: Context? = null
     @Volatile private var current: Session? = null
+    @Volatile private var gephQueryProcess: Process? = null
     @Volatile private var opGeneration = 0L
 
     fun attach(context: Context) {
@@ -62,6 +70,7 @@ object EmbeddedCores {
                 "warp" to available("warp"),
                 "psiphon" to available("psiphon"),
                 "tor" to available("tor"),
+                "geph" to available("geph"),
             ),
             "abi" to primaryAbi(),
             "cpuSupported" to cpuSupported(),
@@ -123,6 +132,7 @@ object EmbeddedCores {
         val context = appContext ?: return false
         if (kind !in KINDS || !cpuSupported()) return false
         val dir = nativeDir(context)
+        if (kind == "geph") return File(dir, LIB_GEPH).isFile
         if (!File(dir, LIB_AETHER).isFile) return false
         return when (kind) {
             "psiphon" -> File(dir, LIB_PSIPHON).isFile
@@ -136,6 +146,9 @@ object EmbeddedCores {
         if (kind !in KINDS) return "unknown_kind"
         if (!cpuSupported()) return "cpu_unsupported"
         val dir = nativeDir(context)
+        if (kind == "geph") {
+            return if (File(dir, LIB_GEPH).isFile) null else "missing_geph"
+        }
         if (!File(dir, LIB_AETHER).isFile) return "missing_core"
         if (kind == "psiphon" && !File(dir, LIB_PSIPHON).isFile) return "missing_psiphon"
         if (kind == "tor" && !File(dir, LIB_LYREBIRD).isFile) return "missing_lyrebird"
@@ -159,14 +172,23 @@ object EmbeddedCores {
         }
 
         val libs = nativeDir(context)
+        val stateDir = File(context.filesDir, "embedded/$kind").apply { mkdirs() }
+        val port = freePort()
+
+        if (kind == "geph") {
+            val session = Session(kind, null, port, stateDir)
+            session.lockLogProgress = true
+            current = session
+            startGephWatcher(session, generation, port, stateDir, libs)
+            return mapOf("ok" to true) + status()
+        }
+
         val bin = File(libs, LIB_AETHER)
         try {
             if (!bin.canExecute()) bin.setExecutable(true, false)
         } catch (_: Exception) {
         }
 
-        val stateDir = File(context.filesDir, "embedded/$kind").apply { mkdirs() }
-        val port = freePort()
         val configPath = File(stateDir, "aether.toml").absolutePath
         val args = buildArgs(kind, port, configPath, libs.absolutePath)
 
@@ -204,7 +226,7 @@ object EmbeddedCores {
 
         val session = Session(kind, process, port, stateDir)
         current = session
-        startLogReader(session)
+        startLogReader(session, process)
         startWatcher(session, generation)
         return mapOf("ok" to true) + status()
     }
@@ -215,13 +237,20 @@ object EmbeddedCores {
             current = null
             session.stopped = true
             session.phase = "idle"
-            killProcess(session.process)
+            session.process?.let { killProcess(it) }
+        }
+        val query = gephQueryProcess
+        if (query != null) {
+            gephQueryProcess = null
+            killProcess(query)
+        }
+        if (session != null || query != null) {
             // Give pluggable-transport / psiphon helpers a moment to notice the
             // closed pipes before cleaning them up.
             sleepQuiet(220)
         }
         // No new session can be spawned while stopInternal runs (the worker is
-        // single-threaded), so it is safe to also remove an orphaned aether
+        // single-threaded), so it is safe to also remove an orphaned core
         // left behind if the Android process was killed earlier.
         cleanupHelpers(includeAether = true)
     }
@@ -244,8 +273,9 @@ object EmbeddedCores {
                         .replace('\u0000', ' ')
                     val helper = cmdline.contains(LIB_PSIPHON) ||
                         cmdline.contains(LIB_LYREBIRD)
-                    val orphanAether = includeAether && cmdline.contains(LIB_AETHER)
-                    if (helper || orphanAether) {
+                    val orphanCore = includeAether &&
+                        (cmdline.contains(LIB_AETHER) || cmdline.contains(LIB_GEPH))
+                    if (helper || orphanCore) {
                         android.os.Process.killProcess(pid)
                     }
                 } catch (_: Exception) {
@@ -284,11 +314,215 @@ object EmbeddedCores {
 
     private fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
+    // --- Geph lifecycle -----------------------------------------------------
+
+    private fun gephActive(session: Session, generation: Long): Boolean =
+        !session.stopped && current === session && generation == opGeneration
+
+    private fun readGephSecret(accountFile: File): String? {
+        return try {
+            if (!accountFile.isFile) return null
+            GephCore.normalizeSecret(accountFile.readText())
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Creates the free Geph account code once (proof-of-work puzzle solved on the
+     * phone by the official engine's dry-run process), persists it privately, then
+     * starts the main SOCKS5 Geph process and waits until it has a real session.
+     */
+    private fun startGephWatcher(session: Session, generation: Long, port: Int, stateDir: File, libs: File) {
+        val context = appContext ?: return
+        Thread {
+            var query: Process? = null
+            try {
+                val accountFile = File(stateDir, "account.txt")
+                var secret = readGephSecret(accountFile)
+                if (secret == null) {
+                    session.addLine("Geph: no account yet, solving Geph's free proof-of-work puzzle (one time)…")
+                    session.progress = 8
+                    val querySock = File(stateDir, "query.sock")
+                    querySock.delete()
+                    val cacheDir = File(stateDir, "cache").apply { mkdirs() }
+                    val queryCfg = File(stateDir, "config-query.json")
+                    queryCfg.writeText(
+                        GephCore.buildConfig(
+                            credentialSecret = "",
+                            controlSocket = querySock.absolutePath,
+                            cacheFile = File(cacheDir, "query-db").absolutePath,
+                            socks5 = null,
+                            dryRun = true,
+                        ).toString(2),
+                    )
+                    val q = GephCore.startProcess(context, File(libs, LIB_GEPH), queryCfg, stateDir)
+                    query = q
+                    gephQueryProcess = q
+                    startLogReader(session, q, "geph-query-log")
+                    val control = GephControl(querySock.absolutePath)
+                    val startDeadline = SystemClock.elapsedRealtime() + 25_000L
+                    while (gephActive(session, generation) && processAlive(q) &&
+                        SystemClock.elapsedRealtime() < startDeadline && !control.reachable()
+                    ) {
+                        sleepQuiet(250)
+                    }
+                    if (!gephActive(session, generation)) return@Thread
+                    if (!control.reachable()) {
+                        failGeph(session, generation, "geph_query_start_failed")
+                        return@Thread
+                    }
+                    val index = control.startRegistration()
+                    val deadline = SystemClock.elapsedRealtime() + GEPH_REGISTRATION_TIMEOUT_MS
+                    var solved: String? = null
+                    while (gephActive(session, generation) && SystemClock.elapsedRealtime() < deadline) {
+                        val (progress, fresh) = control.pollRegistration(index)
+                        val pct = (10 + (progress.coerceIn(0.0, 1.0) * 55)).toInt()
+                        if ((session.progress ?: 0) < pct) session.progress = pct
+                        if (fresh != null) {
+                            solved = GephCore.normalizeSecret(fresh)
+                            if (solved == null) {
+                                failGeph(session, generation, "geph_bad_account_code")
+                                return@Thread
+                            }
+                            break
+                        }
+                        if (!processAlive(q)) break
+                        sleepQuiet(1_000)
+                    }
+                    runCatching { control.stop() }
+                    runCatching { killProcess(q) }
+                    if (gephQueryProcess === q) gephQueryProcess = null
+                    query = null
+                    if (!gephActive(session, generation)) return@Thread
+                    if (solved == null) {
+                        failGeph(session, generation, "geph_registration_failed")
+                        return@Thread
+                    }
+                    accountFile.writeText(solved)
+                    session.addLine("Geph: free account created and saved on this phone.")
+                    secret = solved
+                }
+                if (!gephActive(session, generation)) return@Thread
+
+                val credSecret = secret ?: return@Thread
+                session.addLine("Geph: starting tunnel…")
+                if ((session.progress ?: 0) < 68) session.progress = 68
+                val cacheDir = File(stateDir, "cache").apply { mkdirs() }
+                val controlSock = File(stateDir, "ctl.sock")
+                controlSock.delete()
+                val mainCfg = File(stateDir, "config.json")
+                mainCfg.writeText(
+                    GephCore.buildConfig(
+                        credentialSecret = credSecret,
+                        controlSocket = controlSock.absolutePath,
+                        cacheFile = File(cacheDir, "db-" + GephCore.cacheTag(credSecret)).absolutePath,
+                        socks5 = "127.0.0.1:$port",
+                        dryRun = false,
+                    ).toString(2),
+                )
+                val process = GephCore.startProcess(context, File(libs, LIB_GEPH), mainCfg, stateDir)
+                if (!gephActive(session, generation)) {
+                    killProcess(process)
+                    return@Thread
+                }
+                session.process = process
+                startLogReader(session, process, "geph-main-log", gephProgress = true)
+                val control = GephControl(controlSock.absolutePath)
+                val connectDeadline = SystemClock.elapsedRealtime() + GEPH_CONNECT_TIMEOUT_MS
+                var connected = false
+                while (gephActive(session, generation) && SystemClock.elapsedRealtime() < connectDeadline) {
+                    if (!processAlive(process)) break
+                    val info = if (control.reachable()) {
+                        runCatching { control.connInfo(3_000) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    if (info?.connected == true) {
+                        connected = true
+                        break
+                    }
+                    sleepQuiet(450)
+                }
+                if (!gephActive(session, generation)) return@Thread
+                if (!connected) {
+                    failGeph(
+                        session,
+                        generation,
+                        if (processAlive(process)) "geph_connect_timeout" else "geph_exited_early",
+                    )
+                    return@Thread
+                }
+                // Wait for the loopback SOCKS5 listener to accept before handing it to sing-box.
+                var socks = false
+                val socksDeadline = SystemClock.elapsedRealtime() + 15_000L
+                while (gephActive(session, generation) && processAlive(process) &&
+                    SystemClock.elapsedRealtime() < socksDeadline
+                ) {
+                    if (socksReady(port)) {
+                        socks = true
+                        break
+                    }
+                    sleepQuiet(250)
+                }
+                if (!gephActive(session, generation)) return@Thread
+                if (!processAlive(process)) {
+                    failGeph(session, generation, "geph_exited_early")
+                    return@Thread
+                }
+                if (!socks) {
+                    failGeph(session, generation, "geph_socks_not_ready")
+                    return@Thread
+                }
+                session.phase = "ready"
+                session.progress = null
+                session.readyAtMs = System.currentTimeMillis()
+                while (gephActive(session, generation)) {
+                    if (!processAlive(process)) {
+                        session.error = "core_exited:" + (session.exitCode() ?: "?")
+                        session.phase = "error"
+                        cleanupHelpers()
+                        return@Thread
+                    }
+                    sleepQuiet(1000)
+                }
+            } catch (e: Exception) {
+                runCatching { query?.let { killProcess(it) } }
+                if (gephQueryProcess === query) gephQueryProcess = null
+                if (gephActive(session, generation)) {
+                    session.addLine("Geph error: " + (e.message ?: e.javaClass.simpleName))
+                    session.error = "geph_failed:" + (e.message ?: e.javaClass.simpleName)
+                    session.phase = "error"
+                    session.process?.let { killProcess(it) }
+                    cleanupHelpers()
+                }
+            } finally {
+                val q = query
+                if (q != null) {
+                    runCatching { killProcess(q) }
+                    if (gephQueryProcess === q) gephQueryProcess = null
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "embedded-geph-watch"
+            start()
+        }
+    }
+
+    private fun failGeph(session: Session, generation: Long, code: String) {
+        if (!gephActive(session, generation)) return
+        session.error = code
+        session.phase = "error"
+        session.process?.let { killProcess(it) }
+        cleanupHelpers()
+    }
+
     // --- session plumbing ---------------------------------------------------
 
     private class Session(
         val kind: String,
-        val process: Process,
+        @Volatile var process: Process?,
         val port: Int,
         val dir: File,
     ) {
@@ -299,6 +533,7 @@ object EmbeddedCores {
         @Volatile var progress: Int? = null
         @Volatile var readyAtMs: Long = 0L
         @Volatile var stopped: Boolean = false
+        @Volatile var lockLogProgress: Boolean = false
 
         fun addLine(raw: String) {
             val line = sanitize(raw)
@@ -307,6 +542,7 @@ object EmbeddedCores {
                 if (logs.size >= MAX_LOG_LINES) logs.removeFirst()
                 logs.addLast(line)
             }
+            if (lockLogProgress) return
             PERCENT_RE.findAll(line).lastOrNull()?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?.let { value ->
                     if (value in 0..100) progress = value
@@ -317,10 +553,8 @@ object EmbeddedCores {
 
         fun lastLog(): String = logSnapshot().lastOrNull() ?: ""
 
-        fun alive(): Boolean = processAlive(process)
-
         fun exitCode(): Int? = try {
-            process.exitValue()
+            process?.exitValue()
         } catch (_: IllegalThreadStateException) {
             null
         } catch (_: Exception) {
@@ -328,17 +562,34 @@ object EmbeddedCores {
         }
     }
 
-    private fun startLogReader(session: Session) {
+    private fun startLogReader(
+        session: Session,
+        process: Process,
+        threadName: String = "embedded-${session.kind}-log",
+        gephProgress: Boolean = false,
+    ) {
         Thread {
             try {
-                session.process.inputStream.bufferedReader().use { reader ->
-                    reader.forEachLine { line -> session.addLine(line) }
+                process.inputStream.bufferedReader().use { reader ->
+                    reader.forEachLine { line ->
+                        if (gephProgress) {
+                            val lower = line.lowercase()
+                            val pct = when {
+                                "tunnel open" in lower || "session established" in lower -> 95
+                                "opening tunnel" in lower -> 88
+                                "exit route obtained" in lower -> 80
+                                else -> 0
+                            }
+                            if (pct > 0 && (session.progress ?: 0) < pct) session.progress = pct
+                        }
+                        session.addLine(line)
+                    }
                 }
             } catch (_: Exception) {
             }
         }.apply {
             isDaemon = true
-            name = "embedded-${session.kind}-log"
+            name = threadName
             start()
         }
     }
@@ -351,7 +602,8 @@ object EmbeddedCores {
             }
             val deadline = System.currentTimeMillis() + timeoutMs
             while (!session.stopped && current === session && generation == opGeneration) {
-                if (!session.alive()) {
+                val process = session.process
+                if (process == null || !processAlive(process)) {
                     session.error = "core_exited:" + (session.exitCode() ?: "?")
                     session.phase = "error"
                     cleanupHelpers()
@@ -366,7 +618,7 @@ object EmbeddedCores {
                 if (System.currentTimeMillis() >= deadline) {
                     session.error = "timeout"
                     session.phase = "error"
-                    killProcess(session.process)
+                    killProcess(process)
                     sleepQuiet(220)
                     cleanupHelpers()
                     return@Thread
@@ -375,7 +627,8 @@ object EmbeddedCores {
             }
             // Readiness reached: keep an eye on the child until it stops.
             while (!session.stopped && current === session && generation == opGeneration) {
-                if (!session.alive()) {
+                val process = session.process
+                if (process == null || !processAlive(process)) {
                     session.error = "core_exited:" + (session.exitCode() ?: "?")
                     session.phase = "error"
                     cleanupHelpers()

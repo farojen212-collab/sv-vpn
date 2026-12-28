@@ -1,7 +1,7 @@
 name: takvpn
-description: "SV VPN - unified VPN client (sing-box, OpenVPN, built-in WARP/Psiphon/Tor, Orbot, official apps)."
+description: "SV VPN - unified free VPN client (sing-box, OpenVPN, built-in WARP/Psiphon/Tor/Geph, Outline/Shadowmere and Mahsa NG configs, Orbot, official apps)."
 publish_to: 'none'
-version: 1.4.1+1002
+version: 1.5.0+6003
 
 environment:
   sdk: ^3.12.2
@@ -30,6 +30,8 @@ sing_box:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/free/shadowmere_seed.json
   fonts:
     - family: Vazirmatn
       fonts:

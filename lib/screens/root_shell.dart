@@ -12,6 +12,75 @@ import 'openvpn_tab.dart';
 import 'servers_tab.dart';
 import 'services_tab.dart';
 
+class _NavPillItem extends StatelessWidget {
+  const _NavPillItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: selected
+                ? LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.primary.withValues(alpha: 0.30),
+                      AppColors.primary.withValues(alpha: 0.12),
+                    ],
+                  )
+                : null,
+            border: Border.all(
+              color: selected
+                  ? AppColors.primary.withValues(alpha: 0.45)
+                  : Colors.transparent,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 21,
+                color: selected ? Colors.white : AppColors.muted,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Vazirmatn',
+                  fontSize: 9.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? Colors.white : AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class RootShell extends StatefulWidget {
   const RootShell({super.key, required this.app});
 
@@ -222,40 +291,62 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                 LogsTab(app: _app),
               ],
             ),
-            bottomNavigationBar: DecoratedBox(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AppColors.border)),
-              ),
-              child: NavigationBar(
-                selectedIndex: tab,
-                onDestinationSelected: _app.goTab,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.shield_outlined),
-                    selectedIcon: Icon(Icons.shield_rounded),
-                    label: 'اتصال',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.dns_outlined),
-                    selectedIcon: Icon(Icons.dns_rounded),
-                    label: 'سرورها',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.vpn_key_outlined),
-                    selectedIcon: Icon(Icons.vpn_key_rounded),
-                    label: 'OpenVPN',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.public_outlined),
-                    selectedIcon: Icon(Icons.public_rounded),
-                    label: 'سرویس‌ها',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.terminal_outlined),
-                    selectedIcon: Icon(Icons.terminal_rounded),
-                    label: 'گزارش‌ها',
-                  ),
-                ],
+            bottomNavigationBar: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.surface.withValues(alpha: 0.97),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: AppColors.borderStrong),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
+                    ),
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      blurRadius: 24,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    _NavPillItem(
+                      icon: Icons.shield_rounded,
+                      label: 'اتصال',
+                      selected: tab == 0,
+                      onTap: () => _app.goTab(0),
+                    ),
+                    _NavPillItem(
+                      icon: Icons.dns_rounded,
+                      label: 'سرورها',
+                      selected: tab == 1,
+                      onTap: () => _app.goTab(1),
+                    ),
+                    _NavPillItem(
+                      icon: Icons.vpn_key_rounded,
+                      label: 'OpenVPN',
+                      selected: tab == 2,
+                      onTap: () => _app.goTab(2),
+                    ),
+                    _NavPillItem(
+                      icon: Icons.public_rounded,
+                      label: 'سرویس‌ها',
+                      selected: tab == 3,
+                      onTap: () => _app.goTab(3),
+                    ),
+                    _NavPillItem(
+                      icon: Icons.terminal_rounded,
+                      label: 'گزارش‌ها',
+                      selected: tab == 4,
+                      onTap: () => _app.goTab(4),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

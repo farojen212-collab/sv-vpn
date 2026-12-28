@@ -13,14 +13,10 @@ class _ServiceApp {
     required this.description,
     required this.icon,
     required this.color,
-    this.altPackage,
-    this.storePackage,
   });
 
   final String name;
   final String package;
-  final String? altPackage;
-  final String? storePackage;
   final String description;
   final IconData icon;
   final Color color;
@@ -31,35 +27,9 @@ const _officialApps = <_ServiceApp>[
     name: 'Lantern (لانترن)',
     package: 'org.getlantern.lantern',
     description:
-        'شبکه لانترن با اتصال ساده؛ نسخه رایگان و پریمیوم طبق سیاست خود اپ رسمی.',
+        'لانترن هنوز هستهٔ پروکسی قابل جاسازی و متن‌باز قابل ساخت برای اندروید منتشر نکرده؛ برای استفاده از حساب رایگانش اپ رسمی را باز یا نصب کن.',
     icon: Icons.wb_twilight_rounded,
     color: Color(0xFFF97316),
-  ),
-  _ServiceApp(
-    name: 'Psiphon (سایفون)',
-    package: 'com.psiphon3',
-    altPackage: 'com.psiphon3.subscription',
-    storePackage: 'com.psiphon3.subscription',
-    description:
-        'شبکه رایگان سایفون با سرورهای متنوع و هوشمند؛ اتصال از داخل اپ رسمی انجام میشود.',
-    icon: Icons.vpn_lock_rounded,
-    color: AppColors.primary,
-  ),
-  _ServiceApp(
-    name: 'Geph (گف)',
-    package: 'io.geph.android',
-    description:
-        'اپ رسمی Geph با شبکه مخصوص خودش؛ برای استفاده باید اپ رسمی نصب و باز شود.',
-    icon: Icons.blur_on_rounded,
-    color: AppColors.accent,
-  ),
-  _ServiceApp(
-    name: 'Outline (اوتلاین)',
-    package: 'org.outline.android.client',
-    description:
-        'کلاینت رسمی Outline؛ کلید ss:// را میتوانی همینجا در تب «سرورها» هم وارد و وصل کنی.',
-    icon: Icons.layers_rounded,
-    color: Color(0xFF38BDF8),
   ),
 ];
 
@@ -113,7 +83,7 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
     final packages = <String>{
       _orbotPackage,
       _argoPackage,
-      for (final a in _officialApps) ...[a.package, if (a.altPackage != null) a.altPackage!],
+      for (final a in _officialApps) a.package,
     };
     final results = await Future.wait(
       packages.map((p) async => MapEntry(p, await NativeBridge.isInstalled(p))),
@@ -127,16 +97,10 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
     });
   }
 
-  bool _isInstalled(_ServiceApp app) =>
-      (_installed[app.package] ?? false) ||
-      (app.altPackage != null && (_installed[app.altPackage!] ?? false));
+  bool _isInstalled(_ServiceApp app) => _installed[app.package] ?? false;
 
   Future<void> _openService(_ServiceApp app) async {
-    final result = await NativeBridge.openApp(
-      package: app.package,
-      altPackage: app.altPackage,
-      fallbackPackage: app.storePackage ?? app.package,
-    );
+    final result = await NativeBridge.openApp(package: app.package);
     if (!mounted) return;
     if (result == 'app') {
       showAppSnack(context, 'اپ رسمی ${app.name} باز شد.');
@@ -196,8 +160,8 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
           ),
           children: [
             PageHeader(
-              title: 'سرویس‌های داخلی و اپ‌های رسمی',
-              subtitle: 'WARP، Psiphon و Tor داخل برنامه — بدون حساب و رایگان',
+              title: 'سرویس‌های داخلی و منابع',
+              subtitle: 'WARP، Psiphon، Tor و Geph داخل برنامه — رایگان و بدون حساب',
               trailing: IconButton(
                 tooltip: 'بررسی دوباره نصب بودن اپها',
                 onPressed: _refreshInstalled,
@@ -211,11 +175,13 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
               ),
             ),
             _EmbeddedCoresSection(app: widget.app),
+            const SizedBox(height: 18),
+            _IntegratedSourcesCard(app: widget.app),
             const SizedBox(height: 22),
             const SectionTitle(
-              'تور و اپ‌های رسمی',
+              'گزینهٔ جایگزین تور: Orbot',
               subtitle:
-                  'اگر Orbot یا اپ رسمی را ترجیح می‌دهی، از این بخش باز یا نصبشان کن. در اندروید فقط یک VPN می‌تواند هم‌زمان فعال باشد.',
+                  'هستهٔ Tor داخل SV VPN فعال است؛ اگر Orbot رسمی را ترجیح می‌دهی، از این بخش باز یا نصبش کن. در اندروید فقط یک VPN می‌تواند هم‌زمان فعال باشد.',
             ),
             _TorCard(
               installed: orbotInstalled,
@@ -226,9 +192,9 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 22),
             const SectionTitle(
-              'اپهای رسمی رایگان',
+              'اپ‌های رسمی (اختیاری)',
               subtitle:
-                  'این سرویسها شبکه رایگان خودشان را فقط از طریق اپ رسمی میدهند؛ SV VPN اپ رسمی را باز میکند.',
+                  'فقط سرویس‌هایی که هستهٔ قابل جاسازی ندارند از اپ رسمی‌شان در دسترس‌اند؛ بقیه داخل خود SV VPN اجرا می‌شوند.',
             ),
             for (final app in _officialApps) ...[
               _OfficialAppCard(
@@ -240,29 +206,33 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
             ],
             const SizedBox(height: 12),
             const SectionTitle(
-              'کانفیگمحور: Argo، Mask و Mami',
+              'کانفیگ‌محور: Argo، Mask و Mami',
               subtitle:
-                  'لینک یا اشتراک این سرویسها را در تب «سرورها» وارد کن تا با هسته sing-box وصل شوند.',
+                  'این سرویس‌ها متن‌باز نیستند و هستهٔ قابل جاسازی ندارند؛ اما لینک‌ها و اشتراک‌های VLESS/VMess/Trojan/Shadowsocks آن‌ها را در تب «سرورها» وارد کن تا واقعاً با sing-box داخل SV VPN وصل شوند.',
             ),
             _ConfigServiceCard(
               icon: Icons.explore_rounded,
               color: AppColors.cyan,
               name: 'Argo VPN (ارگو)',
               description:
-                  'اپ ارگو کانفیگهای VLESS/VMess (از جمله تونلهای Argo/Cloudflare) ارائه میدهد. کانفیگ یا اشتراکش را در تب سرورها import کن، یا اپ رسمیاش را باز کن.',
+                  'اپ ارگو کانفیگ‌های VLESS/VMess (از جمله تونل‌های Argo/Cloudflare) ارائه می‌دهد. کانفیگ یا اشتراکش را در بخش سرورها وارد کن؛ نیازی به نصب اپ جداگانه نیست.',
               installed: argoInstalled,
-              primaryLabel: argoInstalled ? 'باز کردن اپ رسمی' : 'نصب اپ رسمی از گوگلپلی',
-              onPrimary: () => _openService(
-                const _ServiceApp(
-                  name: 'Argo VPN',
-                  package: _argoPackage,
-                  description: '',
-                  icon: Icons.explore_rounded,
-                  color: AppColors.cyan,
-                ),
-              ),
-              secondaryLabel: 'جستوجوی Argo در گوگلپلی',
-              onSecondary: () => _openPlaySearch('Argo VPN'),
+              primaryLabel: 'افزودن کانفیگ Argo در سرورها',
+              onPrimary: () => widget.app.goTab(1),
+              secondaryLabel: argoInstalled
+                  ? 'باز کردن اپ رسمی'
+                  : 'جست‌وجوی Argo در گوگل‌پلی',
+              onSecondary: () => argoInstalled
+                  ? _openService(
+                      const _ServiceApp(
+                        name: 'Argo VPN',
+                        package: _argoPackage,
+                        description: '',
+                        icon: Icons.explore_rounded,
+                        color: AppColors.cyan,
+                      ),
+                    )
+                  : _openPlaySearch('Argo VPN'),
             ),
             const SizedBox(height: 10),
             _ConfigServiceCard(
@@ -270,10 +240,12 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
               color: AppColors.accent,
               name: 'Mask VPN (ماسک)',
               description:
-                  'سرویس ماسک معمولاً کانفیگ V2Ray/VLESS/VMess یا لینک اشتراک میدهد. لینک یا اشتراک آن را در تب «سرورها» اضافه کن تا واقعاً از داخل SV VPN وصل شود.',
+                  'سرویس ماسک معمولاً کانفیگ V2Ray/VLESS/VMess یا لینک اشتراک می‌دهد. لینک یا اشتراک آن را در بخش سرورها اضافه کن تا از داخل SV VPN وصل شود.',
               installed: null,
-              primaryLabel: 'جستوجوی Mask VPN در گوگلپلی',
-              onPrimary: () => _openPlaySearch('Mask VPN'),
+              primaryLabel: 'افزودن کانفیگ Mask در سرورها',
+              onPrimary: () => widget.app.goTab(1),
+              secondaryLabel: 'جست‌وجوی Mask در گوگل‌پلی',
+              onSecondary: () => _openPlaySearch('Mask VPN'),
             ),
             const SizedBox(height: 10),
             _ConfigServiceCard(
@@ -281,10 +253,12 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
               color: Color(0xFFFB7185),
               name: 'Mami VPN (مامی)',
               description:
-                  'اگر کانفیگ یا لینک اشتراک Mami را داری (vless://، vmess://، trojan:// یا لینک ساب)، آن را در تب «سرورها» وارد کن. در غیر این صورت اپ رسمیاش را از منابع رسمی دریافت کن.',
+                  'اگر کانفیگ یا لینک اشتراک Mami را داری (vless://، vmess://، trojan:// یا لینک ساب)، آن را در بخش سرورها وارد کن تا داخل SV VPN اجرا شود.',
               installed: null,
-              primaryLabel: 'جستوجوی Mami VPN در گوگلپلی',
-              onPrimary: () => _openPlaySearch('Mami VPN'),
+              primaryLabel: 'افزودن کانفیگ Mami در سرورها',
+              onPrimary: () => widget.app.goTab(1),
+              secondaryLabel: 'جست‌وجوی Mami در گوگل‌پلی',
+              onSecondary: () => _openPlaySearch('Mami VPN'),
             ),
             const SizedBox(height: 18),
             const _WhyNote(),
@@ -306,9 +280,9 @@ class _EmbeddedCoresSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle(
-          'سرویس‌های داخلی رایگان (بدون حساب)',
+          'هسته‌های داخلی رایگان (بدون حساب)',
           subtitle:
-              'این هسته‌های متن‌باز داخل خود SV VPN اجرا می‌شوند و کل ترافیک دستگاه را از سرویس رایگانشان عبور می‌دهند؛ نه کانفیگ می‌خواهند و نه حساب.',
+              'WARP، Psiphon، Tor و Geph داخل خود SV VPN اجرا می‌شوند و کل ترافیک دستگاه را از شبکهٔ رایگانشان عبور می‌دهند؛ نه کانفیگ می‌خواهند و نه حساب.',
         ),
         ListenableBuilder(
           listenable: app.embedded,
@@ -346,12 +320,14 @@ class _EmbeddedCoreCard extends StatelessWidget {
         EmbeddedCoreKind.warp => const Color(0xFFF6821F),
         EmbeddedCoreKind.psiphon => AppColors.primary,
         EmbeddedCoreKind.tor => AppColors.accent,
+        EmbeddedCoreKind.geph => const Color(0xFF2DD4BF),
       };
 
   IconData get _icon => switch (kind) {
         EmbeddedCoreKind.warp => Icons.cloud_rounded,
         EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
         EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
+        EmbeddedCoreKind.geph => Icons.blur_on_rounded,
       };
 
   Future<void> _connect(BuildContext context) async {
@@ -531,7 +507,7 @@ class _EmbeddedCoreCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               emb.cpuSupported
-                  ? 'هستهٔ این سرویس در این بستهٔ برنامه نیست؛ نسخهٔ مناسب پردازنده را نصب کن.'
+                  ? 'هستهٔ این سرویس برای پردازندهٔ این دستگاه در بستهٔ یکپارچهٔ برنامه قرار ندارد.'
                   : 'پردازندهٔ این دستگاه از هستهٔ داخلی پشتیبانی نمی‌کند.',
               style: Theme.of(context)
                   .textTheme
@@ -664,7 +640,8 @@ class _EmbeddedWhyCard extends StatelessWidget {
     final noCore = embedded.loaded &&
         !embedded.isAvailable(EmbeddedCoreKind.warp) &&
         !embedded.isAvailable(EmbeddedCoreKind.psiphon) &&
-        !embedded.isAvailable(EmbeddedCoreKind.tor);
+        !embedded.isAvailable(EmbeddedCoreKind.tor) &&
+        !embedded.isAvailable(EmbeddedCoreKind.geph);
     return AppCard(
       color: AppColors.primary.withValues(alpha: 0.05),
       borderColor: AppColors.primary.withValues(alpha: 0.18),
@@ -682,7 +659,7 @@ class _EmbeddedWhyCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'تفاوت با Lantern و Geph چیست؟',
+                  'این هسته‌ها چطور کار می‌کنند؟',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -693,7 +670,7 @@ class _EmbeddedWhyCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'هسته‌های WARP، Psiphon و Tor متن‌باز هستند و همین‌جا داخل SV VPN اجرا می‌شوند؛ رایگان‌اند و به حساب کاربری نیاز ندارند. Lantern و Geph متن‌باز نیستند و اندروید هم فقط یک VPN را هم‌زمان فعال می‌کند، برای همین این دو فقط به‌صورت میانبر اپ رسمی در پایین در دسترس‌اند.',
+            'WARP، Psiphon، Tor و Geph شبکه‌های رایگان خودشان را از هسته‌های رسمی و بدون تغییر داخل SV VPN اجرا می‌کنند؛ بدون حساب کاربری (Geph در بار اول یک کد حساب بی‌نام روی همین گوشی می‌سازد). Geph فقط روی arm64-v8a و armeabi-v7a موجود است. برای Lantern هنوز هستهٔ قابل جاسازی منتشر نشده و اندروید هم فقط یک VPN را هم‌زمان فعال می‌کند؛ برای همین Lantern فقط به‌صورت میانبر اپ رسمی در پایین است.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
           if (!embedded.cpuSupported || noCore) ...[
@@ -707,6 +684,155 @@ class _EmbeddedWhyCard extends StatelessWidget {
                   ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _IntegratedSourcesCard extends StatelessWidget {
+  const _IntegratedSourcesCard({required this.app});
+
+  final AppState app;
+
+  static const _sources = <(String, Color)>[
+    ('Outline / Shadowmere', Color(0xFF38BDF8)),
+    ('Mahsa NG (MCI/MTN)', Color(0xFFA78BFA)),
+    ('OpenRay', Color(0xFF34D399)),
+    ('V2ray-Collector', Color(0xFFFBBF24)),
+    ('Kingo VPN', Color(0xFFFB7185)),
+    ('Multi-Proxy', Color(0xFFF97316)),
+    ('V2RayAggregator', Color(0xFF22D3EE)),
+    ('V2RayRoot', Color(0xFF60A5FA)),
+    ('کانال‌های تلگرام', Color(0xFF2DD4BF)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final fc = app.freeConfigs;
+    final summary = fc.summary;
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      borderColor: AppColors.accent.withValues(alpha: 0.25),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF0EA5E9), Color(0xFF6366F1)],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.travel_explore_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'منابع رایگان یکپارچه',
+                      style: TextStyle(
+                        fontFamily: 'Vazirmatn',
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      fc.syncing
+                          ? 'در حال دریافت و تست واقعی کانفیگ‌ها…'
+                          : summary != null
+                              ? '${summary.working} کانفیگ سالم از ${summary.sourcesOk} منبع ذخیره شده'
+                              : 'همه داخل SV VPN دریافت و با تست واقعی فیلتر می‌شوند',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final (label, color) in _sources)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: color.withValues(alpha: 0.28)),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'Vazirmatn',
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => app.goTab(1),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary.withValues(alpha: 0.16),
+                    foregroundColor: AppColors.primary,
+                    minimumSize: const Size(0, 42),
+                  ),
+                  icon: const Icon(Icons.dns_rounded, size: 18),
+                  label: const Text('سرورهای رایگان'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: fc.syncing
+                    ? null
+                    : () async {
+                        final outcome = await fc.syncNow();
+                        if (!context.mounted) return;
+                        showAppSnack(
+                          context,
+                          outcome.message,
+                          error: !outcome.success && !outcome.cancelled,
+                        );
+                      },
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: Text(fc.syncing ? 'در حال دریافت…' : 'بروزرسانی'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'بخش‌های بسته مثل Mask، Mami و Argo فقط از طریق کانفیگ یا اشتراک واقعی خودشان قابل استفاده‌اند و در SV VPN جعل نمی‌شوند. دریافت از منابع ممکن است به VPN یا تغییر شبکه نیاز داشته باشد.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  height: 1.7,
+                ),
+          ),
         ],
       ),
     );
@@ -1037,7 +1163,7 @@ class _WhyNote extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'چرا Lantern و Geph داخل SV VPN نیستند؟',
+                  'چرا Lantern داخل SV VPN نیست؟',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13),
                 ),
               ),
@@ -1045,7 +1171,7 @@ class _WhyNote extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'شبکهٔ WARP، Psiphon و Tor متن‌باز و رایگان است و هستهٔ رسمی‌شان داخل خود SV VPN اجرا می‌شود؛ بدون حساب و بدون کانفیگ. Lantern و Geph چون متن‌باز نیستند قابل جاسازی در برنامه نیستند و اندروید هم اجازهٔ فعال بودن هم‌زمان دو VPN را نمی‌دهد؛ برای همین برای آن‌ها میان‌بر اپ رسمی گذاشته شده است. کانفیگ‌های واقعی V2Ray/Outline/Argo/Mask/Mami هم با هستهٔ sing-box داخل همین برنامه اجرا می‌شوند.',
+            'WARP، Psiphon، Tor، Geph، Outline/Shadowmere و کانفیگ‌های Mahsa NG و OpenRay همه داخل همین برنامه اجرا می‌شوند؛ بدون نیاز به نصب اپ‌های جداگانه. هستهٔ پروکسی Lantern برای اندروید قابل ساخت نیست و کد اختصاصی نسخه‌های قبلی هم در دسترس نیست، پس بدون جعل ادعا فقط میان‌بر اپ رسمی‌اش گذاشته شده است. Argo، Mask و Mami متن‌باز نیستند؛ لینک‌ها و اشتراک‌های واقعی‌شان با sing-box داخل SV VPN کار می‌کنند. SV VPN هیچ سرور یا کانفیگ جعلی نمی‌سازد.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
         ],

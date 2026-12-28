@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sing_box/sing_box.dart';
 
+import '../app_info.dart';
 import '../app_state.dart';
 import '../services/embedded_cores_service.dart';
+import '../services/native_bridge.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -32,6 +34,8 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   StreamSubscription<SingBoxConnectionStatus>? _statusSub;
   late final Stream<SingBoxConnectionState> _stateStream;
   late final Listenable _listenable;
+  final PageController _gridController = PageController();
+  int _gridPage = 0;
   int _loadSeq = 0;
   int _lastRevision = -1;
   int _lastTab = -1;
@@ -58,6 +62,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     widget.app.removeListener(_onAppChanged);
     _statusSub?.cancel();
     _ticker?.cancel();
+    _gridController.dispose();
     super.dispose();
   }
 
@@ -171,6 +176,459 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _syncFree() async {
+    final fc = widget.app.freeConfigs;
+    if (fc.syncing) {
+      if (mounted) {
+        showAppSnack(context, 'دریافت و تست کانفیگ‌های رایگان همین حالا در حال انجام است.');
+      }
+      return;
+    }
+    if (!mounted) return;
+    showAppSnack(
+      context,
+      'دریافت کانفیگ‌های رایگان شروع شد؛ تست واقعی ممکن است کمی طول بکشد.',
+    );
+    final outcome = await fc.syncNow();
+    if (!mounted || outcome.cancelled) return;
+    showAppSnack(context, outcome.message, error: !outcome.success);
+  }
+
+  Future<void> _cycleServer() async {
+    try {
+      final servers = await _singBox.getServerConfigs();
+      if (!mounted) return;
+      if (servers.isEmpty) {
+        showAppSnack(context, 'اول یک سرور یا کانفیگ اضافه کن.');
+        widget.app.goTab(1);
+        return;
+      }
+      final active = await _singBox.getActiveServerConfig();
+      final index = active == null
+          ? -1
+          : servers.indexWhere((server) => server.id == active.id);
+      final next = servers[(index + 1) % servers.length];
+      await _singBox.setActiveServerConfig(next.id);
+      widget.app.serversChanged();
+      await _loadActive();
+      if (mounted) showAppSnack(context, 'سرور فعال: ${next.name}');
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, 'تغییر سرور ممکن نشد: $e', error: true);
+      }
+    }
+  }
+
+  Future<void> _quickPing() async {
+    if (!_singBox.isConnected) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          'برای تست پینگ، اول یک اتصال فعال داشته باش.',
+          error: true,
+        );
+      }
+      return;
+    }
+    await _measurePing();
+  }
+
+  Future<void> _disconnectAll() async {
+    final embedded = widget.app.embedded;
+    final openvpn = widget.app.openvpn;
+    if (embedded.isActive) {
+      try {
+        await embedded.disconnect();
+      } catch (_) {}
+    }
+    if (openvpn.isActive) {
+      try {
+        await openvpn.disconnect();
+      } catch (_) {}
+    }
+    if (_singBox.status.isActive) {
+      try {
+        await _singBox.disconnect();
+      } catch (_) {}
+    }
+    widget.app.freeConfigs.cancelForConnection();
+    if (mounted) showAppSnack(context, 'همهٔ اتصال‌ها قطع شد.');
+  }
+
+  Future<void> _checkUpdates() async {
+    final updates = widget.app.updates;
+    if (updates.isChecking) {
+      if (mounted) showAppSnack(context, 'بررسی به‌روزرسانی همین حالا در حال انجام است.');
+      return;
+    }
+    showAppSnack(context, 'در حال بررسی به‌روزرسانی…');
+    await updates.checkForUpdate(manual: true);
+    if (!mounted) return;
+    final text = updates.error ?? updates.message;
+    if (text != null && text.isNotEmpty) {
+      showAppSnack(context, text, error: updates.error != null);
+    }
+  }
+
+  Future<void> _toggleAutoSync() async {
+    final fc = widget.app.freeConfigs;
+    final next = !fc.autoEnabled;
+    await fc.setAutoEnabled(next);
+    if (mounted) {
+      showAppSnack(
+        context,
+        next
+            ? 'بروزرسانی خودکار کانفیگ‌های رایگان روشن شد.'
+            : 'بروزرسانی خودکار کانفیگ‌های رایگان خاموش شد.',
+      );
+    }
+  }
+
+  Future<void> _openLink(String url) async {
+    final ok = await NativeBridge.openUrl(url);
+    if (!ok && mounted) {
+      showAppSnack(context, 'باز کردن لینک ممکن نشد: $url', error: true);
+    }
+  }
+
+  void _showContactDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('پشتیبانی SV VPN'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'برای گزارش مشکل، پیشنهاد یا ارتباط مستقیم با توسعه‌دهنده:',
+                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                        height: 1.7,
+                      ),
+                ),
+                const SizedBox(height: 10),
+                _ContactTile(
+                  icon: Icons.alternate_email_rounded,
+                  color: AppColors.primary,
+                  label: 'ایمیل',
+                  value: 'farojen212@gmail.com',
+                  onTap: () {
+                    Navigator.of(dialogContext).pop();
+                    _openLink('mailto:farojen212@gmail.com');
+                  },
+                ),
+                _ContactTile(
+                  icon: Icons.send_rounded,
+                  color: const Color(0xFF38BDF8),
+                  label: 'تلگرام',
+                  value: '@Sinasrcv',
+                  onTap: () {
+                    Navigator.of(dialogContext).pop();
+                    _openLink('https://t.me/Sinasrcv');
+                  },
+                ),
+                _ContactTile(
+                  icon: Icons.code_rounded,
+                  color: AppColors.accent,
+                  label: 'گیت‌هاب و انتشار نسخه‌ها',
+                  value: kGithubRepoUrl,
+                  onTap: () {
+                    Navigator.of(dialogContext).pop();
+                    _openLink(kGithubRepoUrl);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('بستن'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openQuickSearch(List<_QuickActionData> actions) async {
+    var query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final q = query.toLowerCase();
+          final filtered = actions
+              .where(
+                (a) =>
+                    q.isEmpty ||
+                    a.label.toLowerCase().contains(q) ||
+                    a.subtitle.toLowerCase().contains(q),
+              )
+              .toList(growable: false);
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+              ),
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border.fromBorderSide(
+                  BorderSide(color: AppColors.borderStrong),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.borderStrong,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: TextField(
+                      autofocus: true,
+                      onChanged: (value) {
+                        setSheetState(() => query = value.trim());
+                      },
+                      decoration: const InputDecoration(
+                        hintText: 'جست‌وجو در سرویس‌ها و ابزارها…',
+                        prefixIcon: Icon(Icons.search_rounded),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: filtered.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(28),
+                            child: Text(
+                              'موردی پیدا نشد.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 4),
+                            itemBuilder: (context, index) {
+                              final action = filtered[index];
+                              return ListTile(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                leading: Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(13),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topRight,
+                                      end: Alignment.bottomLeft,
+                                      colors: action.colors,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    action.icon,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  action.label,
+                                  style: const TextStyle(
+                                    fontFamily: 'Vazirmatn',
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  action.subtitle,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                trailing: const Icon(
+                                  Icons.arrow_back_rounded,
+                                  size: 18,
+                                  color: AppColors.muted,
+                                ),
+                                onTap: () {
+                                  Navigator.of(sheetContext).pop();
+                                  action.onTap();
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  List<_QuickActionData> _quickActions(SingBoxConnectionStatus status) {
+    final embedded = widget.app.embedded;
+    final openvpn = widget.app.openvpn;
+    final fc = widget.app.freeConfigs;
+    final updates = widget.app.updates;
+    final actions = <_QuickActionData>[];
+
+    for (final kind in EmbeddedCoreKind.values) {
+      final colors = switch (kind) {
+        EmbeddedCoreKind.warp => const [Color(0xFFF6821F), Color(0xFFFB923C)],
+        EmbeddedCoreKind.psiphon => const [Color(0xFF2563EB), Color(0xFF38BDF8)],
+        EmbeddedCoreKind.tor => const [Color(0xFF7C3AED), Color(0xFFA78BFA)],
+        EmbeddedCoreKind.geph => const [Color(0xFF0D9488), Color(0xFF2DD4BF)],
+      };
+      final icon = switch (kind) {
+        EmbeddedCoreKind.warp => Icons.cloud_rounded,
+        EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
+        EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
+        EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+      };
+      String subtitle;
+      Color? badge;
+      if (embedded.isKindConnected(kind)) {
+        subtitle = 'متصل';
+        badge = AppColors.success;
+      } else if (embedded.isKindStarting(kind)) {
+        subtitle = 'در حال اتصال';
+        badge = AppColors.warning;
+      } else if (embedded.isKindStopping(kind)) {
+        subtitle = 'در حال قطع';
+        badge = AppColors.warning;
+      } else if (embedded.loaded && !embedded.isAvailable(kind)) {
+        subtitle = 'ناموجود';
+      } else {
+        subtitle = 'رایگان';
+      }
+      actions.add(
+        _QuickActionData(
+          label: kind.shortName,
+          subtitle: subtitle,
+          icon: icon,
+          colors: colors,
+          badgeColor: badge,
+          onTap: () => embedded.toggle(kind),
+        ),
+      );
+    }
+
+    actions.addAll([
+      _QuickActionData(
+        label: 'سرورها',
+        subtitle: _serverCount == 0 ? 'خالی' : '$_serverCount سرور',
+        icon: Icons.dns_rounded,
+        colors: const [Color(0xFF0EA5E9), Color(0xFF22D3EE)],
+        onTap: () => widget.app.goTab(1),
+      ),
+      _QuickActionData(
+        label: 'OpenVPN',
+        subtitle: openvpn.isActive ? 'فعال' : 'آفلاین',
+        icon: Icons.vpn_key_rounded,
+        colors: const [Color(0xFF6D28D9), Color(0xFF8B5CF6)],
+        badgeColor: openvpn.isActive ? AppColors.success : null,
+        onTap: () => widget.app.goTab(2),
+      ),
+      _QuickActionData(
+        label: 'سرویس‌ها',
+        subtitle: embedded.isConnected ? 'فعال' : 'هسته و منابع',
+        icon: Icons.public_rounded,
+        colors: const [Color(0xFF0F766E), Color(0xFF2DD4BF)],
+        badgeColor: embedded.isConnected ? AppColors.success : null,
+        onTap: () => widget.app.goTab(3),
+      ),
+      _QuickActionData(
+        label: 'گزارش‌ها',
+        subtitle: 'گزارش و پشتیبانی',
+        icon: Icons.terminal_rounded,
+        colors: const [Color(0xFF334155), Color(0xFF64748B)],
+        onTap: () => widget.app.goTab(4),
+      ),
+      _QuickActionData(
+        label: 'کانفیگ رایگان',
+        subtitle: fc.syncing
+            ? 'در حال دریافت'
+            : fc.summary != null
+                ? '${fc.summary!.working} سالم'
+                : 'دریافت و تست',
+        icon: Icons.auto_awesome_rounded,
+        colors: const [Color(0xFFDB2777), Color(0xFFFB7185)],
+        badgeColor: fc.syncing ? AppColors.warning : null,
+        onTap: _syncFree,
+      ),
+      _QuickActionData(
+        label: 'سرور بعدی',
+        subtitle: _serverCount > 1 ? 'تغییر سریع' : 'انتخاب سرور',
+        icon: Icons.swap_horiz_rounded,
+        colors: const [Color(0xFF059669), Color(0xFF34D399)],
+        onTap: _cycleServer,
+      ),
+      _QuickActionData(
+        label: 'تست پینگ',
+        subtitle: status == SingBoxConnectionStatus.connected
+            ? (_ping == null ? 'اندازه‌گیری' : '${_ping!.ping} ms')
+            : 'نیاز به اتصال',
+        icon: Icons.speed_rounded,
+        colors: const [Color(0xFFD97706), Color(0xFFFBBF24)],
+        onTap: _quickPing,
+      ),
+      _QuickActionData(
+        label: 'قطع کامل',
+        subtitle: 'همه اتصال‌ها',
+        icon: Icons.power_settings_new_rounded,
+        colors: const [Color(0xFFBE123C), Color(0xFFFB7185)],
+        onTap: _disconnectAll,
+      ),
+      _QuickActionData(
+        label: 'بررسی آپدیت',
+        subtitle: updates.isChecking ? 'در حال بررسی' : 'نسخه $kAppVersionName',
+        icon: Icons.system_update_rounded,
+        colors: const [Color(0xFF1D4ED8), Color(0xFF60A5FA)],
+        onTap: _checkUpdates,
+      ),
+      _QuickActionData(
+        label: 'آپدیت خودکار',
+        subtitle: fc.autoEnabled ? 'روشن' : 'خاموش',
+        icon: Icons.sync_rounded,
+        colors: const [Color(0xFF0891B2), Color(0xFF22D3EE)],
+        badgeColor: fc.autoEnabled ? AppColors.success : null,
+        onTap: _toggleAutoSync,
+      ),
+      _QuickActionData(
+        label: 'پشتیبانی',
+        subtitle: 'تماس با ما',
+        icon: Icons.support_agent_rounded,
+        colors: const [Color(0xFFEA580C), Color(0xFFFB923C)],
+        onTap: _showContactDialog,
+      ),
+      _QuickActionData(
+        label: 'گیت‌هاب',
+        subtitle: 'کد منبع',
+        icon: Icons.code_rounded,
+        colors: const [Color(0xFF1E293B), Color(0xFF475569)],
+        onTap: () => _openLink(kGithubRepoUrl),
+      ),
+    ]);
+    return actions;
+  }
+
   @override
   Widget build(BuildContext context) {
     return PageBackground(
@@ -191,13 +649,23 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
               final errorText = _toggleError ?? state.error;
               final embeddedError =
                   embedded.phase == EmbeddedPhase.error ? embedded.error : null;
+              final actions = _quickActions(status);
+              final pages = <List<_QuickActionData>>[];
+              for (var i = 0; i < actions.length; i += 8) {
+                pages.add(
+                  actions.sublist(
+                    i,
+                    i + 8 > actions.length ? actions.length : i + 8,
+                  ),
+                );
+              }
 
               return ListView(
                 padding: EdgeInsets.fromLTRB(
                   16,
                   MediaQuery.paddingOf(context).top + 10,
                   16,
-                  28,
+                  30,
                 ),
                 children: [
                   _buildHeader(context, status),
@@ -207,7 +675,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                       updates: widget.app.updates,
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   _HeroCard(
                     status: status,
                     active: _active,
@@ -242,18 +710,34 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                       onPing: _measurePing,
                     ),
                   ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
                   SectionTitle(
                     'دسترسی سریع',
+                    subtitle: 'سرویس‌های داخلی، سرورها و ابزارها',
                     trailing: Text(
                       _serverCount == 0
-                          ? 'هنوز کانفیگی اضافه نشده'
-                          : '$_serverCount کانفیگ ذخیره شده',
+                          ? 'کانفیگی اضافه نشده'
+                          : '$_serverCount کانفیگ',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
-                  _QuickActions(app: widget.app),
-                  const SizedBox(height: 16),
+                  MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.2,
+                    child: _QuickGrid(
+                      pages: pages,
+                      controller: _gridController,
+                      page: _gridPage,
+                      onPageChanged: (index) {
+                        if (mounted) setState(() => _gridPage = index);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _QuickSearchPill(
+                    count: actions.length,
+                    onTap: () => _openQuickSearch(actions),
+                  ),
+                  const SizedBox(height: 18),
                   const _NoticeCard(),
                 ],
               );
@@ -274,7 +758,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             ? SingBoxConnectionStatus.disconnecting
             : status;
     final (label, color) = switch (effectiveStatus) {
-      SingBoxConnectionStatus.connected => ('متصل', AppColors.primary),
+      SingBoxConnectionStatus.connected => ('متصل', AppColors.success),
       SingBoxConnectionStatus.connecting => ('در حال اتصال', AppColors.warning),
       SingBoxConnectionStatus.disconnecting => ('در حال قطع', AppColors.warning),
       SingBoxConnectionStatus.disconnected => ('قطع', AppColors.muted),
@@ -285,15 +769,16 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           width: 46,
           height: 46,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(16),
             gradient: const LinearGradient(
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
-              colors: [AppColors.primary, AppColors.accent],
+              colors: [Color(0xFF2563EB), Color(0xFF22D3EE)],
             ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.25),
+                color: AppColors.primary.withValues(alpha: 0.35),
                 blurRadius: 18,
                 offset: const Offset(0, 6),
               ),
@@ -301,7 +786,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           ),
           child: const Icon(
             Icons.shield_rounded,
-            color: Color(0xFF042F2E),
+            color: Colors.white,
             size: 26,
           ),
         ),
@@ -310,12 +795,37 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'SV VPN',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontSize: 22,
-                      letterSpacing: 0.2,
+              Row(
+                children: [
+                  Text(
+                    'SV VPN',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          fontSize: 22,
+                          letterSpacing: 0.2,
+                        ),
+                  ),
+                  const SizedBox(width: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
                     ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      kAppVersionName,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        fontFamily: 'Vazirmatn',
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryBright,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Text(
                 'اتصال امن، ساده و واقعی',
@@ -556,22 +1066,61 @@ class _HeroCard extends StatelessWidget {
         active == null ? 'ابتدا یک کانفیگ اضافه کن' : 'برای اتصال بزن',
     };
 
+    final engineColor = embeddedKind != null
+        ? switch (embeddedKind) {
+            EmbeddedCoreKind.warp => const Color(0xFFF6821F),
+            EmbeddedCoreKind.psiphon => const Color(0xFF38BDF8),
+            EmbeddedCoreKind.tor => const Color(0xFFA78BFA),
+            EmbeddedCoreKind.geph => const Color(0xFF2DD4BF),
+          }
+        : AppColors.primary;
+
+    final engineIcon = embeddedKind != null
+        ? switch (embeddedKind) {
+            EmbeddedCoreKind.warp => Icons.cloud_rounded,
+            EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
+            EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
+            EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+          }
+        : (embeddedStarting
+            ? switch (embedded.kind) {
+                EmbeddedCoreKind.warp => Icons.cloud_rounded,
+                EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
+                EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
+                EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+                null => Icons.shield_rounded,
+              }
+            : Icons.shield_rounded);
+
+    final String engineTitle;
+    if (embeddedKind != null) {
+      engineTitle = '${embeddedKind.homeName} • ${embeddedKind.shortName}';
+    } else if (embeddedStarting) {
+      engineTitle = embedded.kind?.homeName ?? 'هستهٔ داخلی';
+    } else if (active != null) {
+      engineTitle = '${protocolLabel(active!.protocol)} • ${active!.name}';
+    } else {
+      engineTitle = 'sing-box • آماده';
+    }
+
+    final (statusLabel, statusColor) = connected
+        ? ('متصل', AppColors.success)
+        : connecting
+            ? ('در حال اتصال', AppColors.warning)
+            : disconnecting
+                ? ('در حال قطع', AppColors.warning)
+                : ('آماده', AppColors.muted);
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(30),
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: connected
-              ? [
-                  const Color(0xFF0F2A2E),
-                  const Color(0xFF0B1628),
-                ]
-              : [
-                  const Color(0xFF111D35),
-                  const Color(0xFF0A1222),
-                ],
+              ? const [Color(0xFF0D2444), Color(0xFF081226)]
+              : const [Color(0xFF111D3C), Color(0xFF080F22)],
         ),
         border: Border.all(
           color: connected
@@ -579,81 +1128,148 @@ class _HeroCard extends StatelessWidget {
               : AppColors.border,
           width: 1.2,
         ),
-        boxShadow: connected
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.18),
-                  blurRadius: 42,
-                  spreadRadius: 2,
-                ),
-              ]
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: (connected ? AppColors.primary : Colors.black)
+                .withValues(alpha: connected ? 0.22 : 0.28),
+            blurRadius: connected ? 44 : 24,
+            spreadRadius: connected ? 2 : 0,
+            offset: const Offset(0, 12),
+          ),
+        ],
       ),
       child: Column(
         children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(15),
+                  color: engineColor.withValues(alpha: 0.16),
+                  border: Border.all(
+                    color: engineColor.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(engineIcon, color: engineColor, size: 23),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      engineTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Vazirmatn',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'SV VPN • کنترل یکپارچهٔ تونل',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 10.5,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusPill(label: statusLabel, color: statusColor),
+            ],
+          ),
+          const SizedBox(height: 18),
           GestureDetector(
-            // Embedded startup can take minutes (Tor), so keep the hero button
-            // tappable while it is starting/stopping to allow cancelling.
+            // Embedded startup can take minutes (Tor/Geph), so keep the hero
+            // button tappable while starting/stopping to allow cancelling.
             onTap: (busy && !embeddedStarting && !embeddedStopping)
                 ? null
                 : onToggle,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 280),
               curve: Curves.easeOut,
-              width: 134,
-              height: 134,
+              width: 150,
+              height: 150,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: connected
-                    ? const LinearGradient(
-                        begin: Alignment.topRight,
-                        end: Alignment.bottomLeft,
-                        colors: [AppColors.primary, AppColors.cyan],
-                      )
-                    : null,
-                color: connected ? null : const Color(0xFF14233F),
+                color: (connected ? AppColors.primary : AppColors.primaryBright)
+                    .withValues(alpha: 0.06),
                 border: Border.all(
-                  color: connected
-                      ? Colors.transparent
-                      : AppColors.primary.withValues(alpha: 0.45),
-                  width: 2,
+                  color: (connected ? AppColors.primary : AppColors.primaryBright)
+                      .withValues(alpha: connected ? 0.28 : 0.14),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: (connected ? AppColors.primary : AppColors.cyan)
-                        .withValues(alpha: connected ? 0.45 : 0.14),
-                    blurRadius: connected ? 36 : 24,
-                    spreadRadius: connected ? 2 : 0,
-                  ),
-                ],
               ),
               child: Center(
-                child: busy
-                    ? SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 3.2,
-                          color: connected
-                              ? const Color(0xFF042F2E)
-                              : AppColors.primary,
-                        ),
-                      )
-                    : Icon(
-                        connected
-                            ? Icons.power_settings_new_rounded
-                            : Icons.shield_outlined,
-                        size: 58,
-                        color: connected
-                            ? const Color(0xFF042F2E)
-                            : AppColors.primary,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOut,
+                  width: 122,
+                  height: 122,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: connected
+                        ? const LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+                          )
+                        : const LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [Color(0xFF1B3A7A), Color(0xFF0F1F42)],
+                          ),
+                    border: Border.all(
+                      color: connected
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : AppColors.primary.withValues(alpha: 0.5),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (connected
+                                ? AppColors.primary
+                                : AppColors.primaryBright)
+                            .withValues(alpha: connected ? 0.5 : 0.18),
+                        blurRadius: connected ? 34 : 22,
+                        spreadRadius: connected ? 2 : 0,
                       ),
+                    ],
+                  ),
+                  child: Center(
+                    child: busy
+                        ? SizedBox(
+                            width: 42,
+                            height: 42,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3.2,
+                              color: connected ? Colors.white : AppColors.primaryBright,
+                            ),
+                          )
+                        : Icon(
+                            connected
+                                ? Icons.power_settings_new_rounded
+                                : Icons.shield_outlined,
+                            size: 54,
+                            color: connected
+                                ? Colors.white
+                                : AppColors.primaryBright,
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Text(
             title,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontSize: 21,
                   fontWeight: FontWeight.w700,
@@ -662,6 +1278,7 @@ class _HeroCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             hint,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),
@@ -699,8 +1316,7 @@ class _HeroCard extends StatelessWidget {
             )
           else if (embeddedStarting)
             Text(
-              embeddedKind?.homeName ??
-                  'هستهٔ داخلی ${embedded.kind?.shortName ?? ''}',
+              embedded.kind?.homeName ?? 'هستهٔ داخلی',
               style: Theme.of(context).textTheme.bodySmall,
             )
           else if (active != null)
@@ -1055,109 +1671,328 @@ class _PingCard extends StatelessWidget {
   }
 }
 
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({required this.app});
+class _QuickActionData {
+  const _QuickActionData({
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.colors,
+    required this.onTap,
+    this.badgeColor,
+  });
 
-  final AppState app;
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+  final Color? badgeColor;
+}
+
+class _QuickGrid extends StatelessWidget {
+  const _QuickGrid({
+    required this.pages,
+    required this.controller,
+    required this.page,
+    required this.onPageChanged,
+  });
+
+  final List<List<_QuickActionData>> pages;
+  final PageController controller;
+  final int page;
+  final ValueChanged<int> onPageChanged;
 
   @override
   Widget build(BuildContext context) {
-    final ovpn = app.openvpn;
-    return Row(
+    if (pages.isEmpty) return const SizedBox.shrink();
+    return Column(
       children: [
-        Expanded(
-          child: _QuickAction(
-            icon: Icons.dns_rounded,
-            color: AppColors.cyan,
-            title: 'سرورها',
-            subtitle: 'کانفیگ و اشتراک',
-            onTap: () => app.goTab(1),
+        SizedBox(
+          height: 212,
+          child: PageView.builder(
+            controller: controller,
+            onPageChanged: onPageChanged,
+            itemCount: pages.length,
+            itemBuilder: (context, pageIndex) {
+              final items = pages[pageIndex];
+              final first = items.length > 4 ? items.sublist(0, 4) : items;
+              final second = items.length > 4 ? items.sublist(4) : <_QuickActionData>[];
+              return Column(
+                children: [
+                  Expanded(child: _QuickRow(items: first)),
+                  const SizedBox(height: 10),
+                  Expanded(child: _QuickRow(items: second)),
+                ],
+              );
+            },
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _QuickAction(
-            icon: Icons.vpn_key_rounded,
-            color: AppColors.accent,
-            title: 'OpenVPN',
-            subtitle: ovpn.isActive ? 'فعال' : 'آفلاین',
-            highlight: ovpn.isActive,
-            onTap: () => app.goTab(2),
+        if (pages.length > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < pages.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == page ? 20 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i == page
+                        ? AppColors.primary
+                        : AppColors.borderStrong,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+            ],
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _QuickAction(
-            icon: Icons.public_rounded,
-            color: AppColors.primary,
-            title: 'سرویس‌های داخلی',
-            subtitle: app.embedded.isConnected
-                ? 'فعال'
-                : app.embedded.isConnecting || app.embedded.isStopping
-                    ? 'در حال آماده‌سازی'
-                    : 'WARP، Psiphon، Tor',
-            highlight: app.embedded.isActive,
-            onTap: () => app.goTab(3),
-          ),
-        ),
+        ],
       ],
     );
   }
 }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
+class _QuickRow extends StatelessWidget {
+  const _QuickRow({required this.items});
+
+  final List<_QuickActionData> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < 4; i++)
+          Expanded(
+            child: i < items.length
+                ? _QuickTile(action: items[i])
+                : const SizedBox.shrink(),
+          ),
+      ],
+    );
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({required this.action});
+
+  final _QuickActionData action;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: action.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: action.colors,
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.20),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: action.colors.first.withValues(alpha: 0.38),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Icon(action.icon, color: Colors.white, size: 26),
+                ),
+                if (action.badgeColor != null)
+                  Positioned(
+                    top: -2,
+                    right: -2,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: action.badgeColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.bg,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              action.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Vazirmatn',
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+              ),
+            ),
+            Text(
+              action.subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 9,
+                    height: 1.3,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickSearchPill extends StatelessWidget {
+  const _QuickSearchPill({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: onTap,
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.search_rounded, color: AppColors.muted, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'جست‌وجوی سریع سرویس‌ها و ابزارها…',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '$count',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    fontFamily: 'Vazirmatn',
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryBright,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContactTile extends StatelessWidget {
+  const _ContactTile({
     required this.icon,
     required this.color,
-    required this.title,
-    required this.subtitle,
+    required this.label,
+    required this.value,
     required this.onTap,
-    this.highlight = false,
   });
 
   final IconData icon;
   final Color color;
-  final String title;
-  final String subtitle;
+  final String label;
+  final String value;
   final VoidCallback onTap;
-  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-      borderColor: highlight ? color.withValues(alpha: 0.45) : null,
-      child: Column(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: AppColors.bgSoft,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, color: color, size: 19),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: 10.5,
+                            ),
+                      ),
+                      Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection:
+                            value.contains('@') ? TextDirection.ltr : null,
+                        style: const TextStyle(
+                          fontFamily: 'Vazirmatn',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.open_in_new_rounded,
+                  size: 16,
+                  color: AppColors.muted,
+                ),
+              ],
             ),
-            child: Icon(icon, color: color, size: 22),
           ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Vazirmatn',
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10.5),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1169,8 +2004,8 @@ class _NoticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      color: AppColors.primary.withValues(alpha: 0.05),
-      borderColor: AppColors.primary.withValues(alpha: 0.18),
+      color: AppColors.primary.withValues(alpha: 0.06),
+      borderColor: AppColors.primary.withValues(alpha: 0.20),
       padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1179,7 +2014,7 @@ class _NoticeCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگهای رایگان از منابع عمومی و کانالهای تلگرامی دریافت و با تست واقعی فیلتر میشوند؛ میتوانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از سرویس‌های داخلی رایگان WARP، Psiphon و Tor (بدون حساب) در تب «سرویس‌ها» استفاده کنی.',
+              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگ‌های رایگان از منابع عمومی واقعی (Outline/Shadowmere، Mahsa NG، OpenRay، V2ray-Collector، Kingo و کانال‌های تلگرام) دریافت و با تست واقعی فیلتر می‌شوند؛ می‌توانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از هسته‌های داخلی رایگان WARP، Psiphon، Tor و Geph (بدون حساب) استفاده کنی.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.7),
             ),
           ),

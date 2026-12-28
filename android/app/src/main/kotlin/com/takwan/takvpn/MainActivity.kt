@@ -177,12 +177,26 @@ class MainActivity : FlutterActivity() {
             info.versionCode.toLong()
         }
 
+    private companion object {
+        /**
+         * Up to 1.4.1 releases were built with `--split-per-abi`, where Flutter
+         * adds a fixed offset per ABI to versionCode: armeabi-v7a +1000,
+         * arm64-v8a +2000, x86 +3000 and x86_64 +4000 (so 1.4.1+1002 was 3002
+         * on arm64-v8a, 2002 on armeabi-v7a and 5002 on x86_64).
+         *
+         * Starting with 1.5.0 a single universal APK is published, built
+         * without ABI offsets. Its raw versionCode must be greater than the
+         * largest old split code (5002) so Android accepts it as an in-place
+         * update over every earlier install, therefore universal codes start
+         * at 6000 (1.5.0+6003) and are already absolute.
+         */
+        const val UNIVERSAL_VERSION_BASE = 6000L
+    }
+
     /**
-     * Flutter's `--split-per-abi` adds a fixed offset per ABI to versionCode:
-     * armeabi-v7a +1000, arm64-v8a +2000, x86 +3000 and x86_64 +4000. For
-     * example 1.3.0+1000 is 3000 for arm64-v8a and 2000 for armeabi-v7a.
-     * Subtracting the installed APK's ABI offset gives the base versionCode
-     * used by `update.json`.
+     * Returns the base versionCode used by `update.json`. Universal codes
+     * (>= 6000) are absolute; only legacy split-per-abi codes have the
+     * installed APK's ABI offset subtracted.
      */
     private fun installedAbiUnits(): Long {
         val nativeDir = applicationInfo.nativeLibraryDir ?: ""
@@ -203,9 +217,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun baseVersionCode(raw: Long, offsetUnits: Long? = null): Long {
+    private fun baseVersionCode(raw: Long): Long {
         if (raw <= 0L) return raw
-        val offset = (offsetUnits ?: installedAbiUnits()) * 1000L
+        if (raw >= UNIVERSAL_VERSION_BASE) return raw
+        val offset = installedAbiUnits() * 1000L
         return if (offset > 0L && raw > offset) raw - offset else raw
     }
 

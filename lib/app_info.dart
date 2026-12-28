@@ -4,13 +4,18 @@
 /// The installed version is also read from Android at runtime, so the update
 /// check always compares against the real installed version.
 const String kAppName = 'SV VPN';
-const String kAppVersionName = '1.4.1';
+const String kAppVersionName = '1.5.0';
 
-/// Base versionCode from `pubspec.yaml`. 1.3.0 used 1000 so builds made by the
-/// earlier updater (which decoded raw split-per-abi codes as `raw / 1000`) could
-/// still validate and install that release in place; every later release uses
-/// 1001, 1002, ... so installed 1.3.0+ devices see it as newer.
-const int kAppVersionCode = 1002;
+/// Version code from `pubspec.yaml`, published as `update.json.versionCode`.
+///
+/// 1.3.0–1.4.1 were split-per-abi builds: Flutter added +1000/+2000/+4000 to
+/// the ABI-specific APKs (1.4.1+1002 was raw 2002/3002/5002), and older
+/// clients normalised those raw codes back to the pubspec base code. Starting
+/// with 1.5.0 a single universal APK is shipped without ABI offsets; its raw
+/// versionCode must exceed the largest legacy split code (5002) so Android
+/// accepts it as an in-place upgrade on every device, hence the 6000+ range
+/// (1.5.0+6003). See `MainActivity.baseVersionCode`.
+const int kAppVersionCode = 6003;
 
 /// Contact developer.
 const String kContactEmail = 'farojen212@gmail.com';
@@ -22,6 +27,13 @@ const String kTelegramUrl = 'https://t.me/Sinasrcv';
 const String kGithubRepo = 'farojen212-collab/sv-vpn';
 const String kGithubRepoUrl = 'https://github.com/$kGithubRepo';
 const String kUpdateManifestName = 'update.json';
+
+/// Upstream project whose GPL-3.0 Geph bridge design and reference sources
+/// were adapted for SV VPN's embedded Geph engine, as required by its
+/// GPLv3 Section 7(b) attribution term.
+const String kMlmVpnName = 'MLM VPN (mlmvpn)';
+const String kMlmVpnUrl = 'https://github.com/mlmvpn';
+const String kMlmVpnRepoUrl = 'https://github.com/mlmvpn/mlmvpn_android';
 
 /// Mirrors tried in order when checking for a new version.
 /// `gh-proxy.com` is first because GitHub is slow/blocked on some networks

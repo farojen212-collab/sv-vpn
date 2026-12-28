@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:takvpn/services/free_configs_service.dart';
@@ -53,6 +56,60 @@ void main() {
     });
     expect(info.urlForAbi('arm64-v8a'), 'https://example.com/universal.apk');
     expect(info.shaForAbi('x86_64'), 'cc');
+  });
+
+  test('AppUpdateInfo parses 1.5.0 universal manifest', () {
+    final info = AppUpdateInfo.fromJson({
+      'versionCode': 6003,
+      'versionName': '1.5.0',
+      'changelog': 'تغییرات',
+      'apkUrl':
+          'https://github.com/farojen212-collab/sv-vpn/releases/download/v1.5.0/SV-VPN-1.5.0-universal.apk',
+      'apkSha256': 'dd',
+    });
+    expect(info.versionCode, 6003);
+    expect(info.versionName, '1.5.0');
+    expect(
+      info.urlForAbi('arm64-v8a'),
+      'https://github.com/farojen212-collab/sv-vpn/releases/download/v1.5.0/SV-VPN-1.5.0-universal.apk',
+    );
+    expect(info.urlForAbi('x86_64'), info.urlForAbi('armeabi-v7a'));
+    expect(info.shaForAbi('arm64-v8a'), 'dd');
+  });
+
+  test('1.5.0 free sources include Outline, Mahsa NG and extra MLM sources', () {
+    final ids = FreeConfigsService.sources.map((s) => s.id).toSet();
+    for (final id in [
+      'shadowmere',
+      'shadowmere-seed',
+      'mahsa-mci-1',
+      'mahsa-mtn-4',
+      'openray-ss',
+      'v2rayroot-vless',
+      'multi-proxy-tested',
+      'kingo-vpn',
+    ]) {
+      expect(ids, contains(id));
+    }
+    final assetSource = FreeConfigsService.sources.firstWhere(
+      (s) => s.id == 'shadowmere-seed',
+    );
+    expect(assetSource.asset, FreeConfigsService.shadowmereSeedAsset);
+    expect(assetSource.urls, isEmpty);
+  });
+
+  test('bundled Shadowmere seed contains valid Outline ss:// keys', () async {
+    final file = File(FreeConfigsService.shadowmereSeedAsset);
+    expect(file.existsSync(), isTrue);
+    final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    final results = json['results'] as List<dynamic>;
+    expect(results, hasLength(186));
+    expect(
+      results.every(
+        (e) => ((e as Map<String, dynamic>)['url'] as String).startsWith('ss://'),
+      ),
+      isTrue,
+    );
   });
 
   test('normalizeTelegramChannel accepts public usernames and links', () {

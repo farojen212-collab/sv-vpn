@@ -7,6 +7,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -46,6 +47,20 @@ val aetherExtractMap = mapOf(
     "pt/lyrebird" to "liblyrebird.so",
 )
 
+// Geph 5 (geph5-client) engine: the unmodified official Android binary
+// (`libgeph.so`) cut out of the official Geph 5.9.5 APK published by the Geph
+// project. The APK is downloaded from the official release mirrors, verified
+// by SHA-256 and only its arm64-v8a/armeabi-v7a libgeph.so entries are added
+// to generated jniLibs (Geph does not ship an x86_64 Android build). Upstream
+// declares the workspace license as ISC in Cargo.toml and MPL-2.0 generally
+// in its README; see licenses/README.md for the notices. Never committed.
+val gephVersion = "5.9.5"
+val gephApkSha256 = "52d6b1441e398a70ce7b8825aea1db28616f673e02d68a7f61a5d4de80bf006a"
+val gephApkName = "geph-android-$gephVersion.apk"
+val gephCacheDir = rootProject.file("build/geph-cache")
+val gephJniDir = rootProject.file("build/generated/gephJniLibs")
+val gephAbis = listOf("arm64-v8a", "armeabi-v7a")
+
 android {
     namespace = "com.takwan.takvpn"
     compileSdk = flutter.compileSdkVersion
@@ -67,6 +82,7 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDir(aetherJniDir)
+            jniLibs.srcDir(gephJniDir)
         }
     }
 
@@ -81,6 +97,9 @@ android {
             keepDebugSymbols.add("**/libaether.so")
             keepDebugSymbols.add("**/libpsiphon.so")
             keepDebugSymbols.add("**/liblyrebird.so")
+            // Geph's official libgeph.so is run as a child process too; keep it
+            // byte-for-byte intact as verified against the official APK.
+            keepDebugSymbols.add("**/libgeph.so")
         }
     }
 
@@ -287,9 +306,136 @@ val prepareAetherCore = tasks.register("prepareAetherCore") {
     }
 }
 
+val prepareGephCore = tasks.register("prepareGephCore") {
+    group = "build"
+    description = "Downloads the official Geph APK, verifies it (SHA-256) and extracts libgeph.so into generated jniLibs."
+    val cacheDir = gephCacheDir
+    val outDir = gephJniDir
+    val apkFileName = gephApkName
+    val expectedSha = gephApkSha256
+    val abis = gephAbis
+    outputs.dir(outDir)
+    outputs.upToDateWhen {
+        abis.all { abi ->
+            val f = File(File(outDir, abi), "libgeph.so")
+            f.isFile && f.length() > 1_000_000L
+        }
+    }
+    doLast {
+        fun sha256Of(file: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { input ->
+                val buf = ByteArray(1 shl 16)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        cacheDir.mkdirs()
+        outDir.mkdirs()
+        val apk = File(cacheDir, apkFileName)
+        if (!apk.isFile || sha256Of(apk) != expectedSha) {
+            if (apk.exists()) apk.delete()
+            // Official Geph release assets are named geph-android.apk (without the
+            // version in the file name); the local cache keeps the versioned name.
+            val remoteApkName = "geph-android.apk"
+            val urls = listOf(
+                "https://f001.backblazeb2.com/file/geph4-dl/geph-releases/android-stable/$gephVersion/$remoteApkName",
+                "https://sos-ch-dk-2.exo.io/utopia/geph-releases-new/android-stable/$gephVersion/$remoteApkName",
+            )
+            val part = File(cacheDir, "$apkFileName.part")
+            var lastError = "no mirror reachable"
+            var verified = false
+            download@ for (url in urls) {
+                for (attempt in 1..3) {
+                    if (part.exists()) part.delete()
+                    try {
+                        logger.lifecycle("Geph: downloading $apkFileName (attempt $attempt) from $url")
+                        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 20_000
+                            readTimeout = 90_000
+                            instanceFollowRedirects = true
+                            setRequestProperty("User-Agent", "sv-vpn-gradle-build")
+                            setRequestProperty("Accept-Encoding", "identity")
+                        }
+                        val code = conn.responseCode
+                        if (code != 200) {
+                            lastError = "HTTP $code from $url"
+                            conn.disconnect()
+                            continue
+                        }
+                        val md = MessageDigest.getInstance("SHA-256")
+                        conn.inputStream.use { input ->
+                            FileOutputStream(part).use { output ->
+                                val buf = ByteArray(1 shl 16)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    output.write(buf, 0, n)
+                                    md.update(buf, 0, n)
+                                }
+                            }
+                        }
+                        conn.disconnect()
+                        val digest = md.digest().joinToString("") { "%02x".format(it) }
+                        if (digest == expectedSha) {
+                            if (apk.exists()) apk.delete()
+                            if (!part.renameTo(apk)) {
+                                part.copyTo(apk, overwrite = true)
+                                part.delete()
+                            }
+                            logger.lifecycle("Geph: verified $apkFileName (${apk.length()} bytes)")
+                            verified = true
+                            break@download
+                        }
+                        lastError = "SHA-256 mismatch (${part.length()} bytes, $digest) from $url"
+                        part.delete()
+                    } catch (e: Exception) {
+                        lastError = "${e.javaClass.simpleName}: ${e.message} from $url"
+                        runCatching { part.delete() }
+                    }
+                }
+            }
+            if (!verified) {
+                throw GradleException(
+                    "Could not download $apkFileName. Last error: $lastError. " +
+                        "Check the network or place the verified APK in $cacheDir.",
+                )
+            }
+        }
+        ZipFile(apk).use { zip ->
+            for (abi in abis) {
+                val entry = zip.getEntry("lib/$abi/libgeph.so")
+                    ?: throw GradleException("${apk.name} has no lib/$abi/libgeph.so")
+                val abiDir = File(outDir, abi).apply { mkdirs() }
+                val target = File(abiDir, "libgeph.so")
+                val temp = File(abiDir, "libgeph.so.tmp")
+                zip.getInputStream(entry).use { input ->
+                    FileOutputStream(temp).use { output -> input.copyTo(output) }
+                }
+                if (target.exists()) target.delete()
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+                if (target.length() < 1_000_000L) {
+                    throw GradleException("Extracted libgeph.so for $abi is unexpectedly small")
+                }
+                target.setExecutable(true, false)
+                logger.lifecycle("Geph: extracted libgeph.so for $abi (${target.length()} bytes)")
+            }
+        }
+    }
+}
+
 tasks.configureEach {
     if (name == "preBuild" || name.contains("JniLibFolders") || name.contains("NativeLibs")) {
         dependsOn(prepareAetherCore)
+        dependsOn(prepareGephCore)
     }
 }
 

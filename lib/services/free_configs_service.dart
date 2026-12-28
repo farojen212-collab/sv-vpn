@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sing_box/sing_box.dart';
 
@@ -16,10 +17,13 @@ class FreeConfigSource {
   const FreeConfigSource({
     required this.id,
     required this.title,
-    required this.urls,
+    this.urls = const [],
     this.maxBytes = 256 * 1024,
     this.telegram = false,
     this.optional = false,
+    this.shortTitle,
+    this.asset,
+    this.aggregateUrls = false,
   });
 
   final String id;
@@ -37,6 +41,17 @@ class FreeConfigSource {
 
   /// Optional sources do not count as failures when unreachable.
   final bool optional;
+
+  /// Short label stored in saved config names (e.g. `Outline`, `Mahsa NG`).
+  final String? shortTitle;
+
+  /// Bundled fallback text (Flutter asset) used when the live source is
+  /// unreachable, e.g. the Shadowmere/Outline snapshot filtered in Iran.
+  final String? asset;
+
+  /// Fetch every URL and combine the bodies instead of stopping at the first
+  /// successful mirror (used for paginated APIs such as Shadowmere).
+  final bool aggregateUrls;
 }
 
 enum FreeSyncPhase { idle, fetching, testing, saving }
@@ -144,9 +159,13 @@ class FreeConfigsService extends ChangeNotifier {
 
   static const syncInterval = Duration(hours: 24);
   static const _retryDelay = Duration(minutes: 30);
-  static const maxCandidates = 64;
+  static const maxCandidates = 96;
   static const targetWorking = 20;
   static const maxKeep = 20;
+
+  /// Bundled snapshot of Shadowmere's active Outline (ss://) proxies, used as an
+  /// offline/Iran fallback when the live API cannot be reached.
+  static const shadowmereSeedAsset = 'assets/free/shadowmere_seed.json';
 
   final OpenVpnController openvpn;
   final VoidCallback onServersChanged;
@@ -157,9 +176,92 @@ class FreeConfigsService extends ChangeNotifier {
   /// Telegram channels every few minutes; the Telegram entries fetch a few
   /// public channels directly (with an RSS bridge fallback) when reachable.
   static final sources = <FreeConfigSource>[
+    // Outline / Shadowsocks keys from Shadowmere. The live API is filtered
+    // inside Iran, so a bundled snapshot of 186 active ss:// keys is also
+    // offered as its own offline source and gets its own round-robin slots.
+    FreeConfigSource(
+      id: 'shadowmere',
+      title: 'Outline / Shadowmere (API زنده)',
+      shortTitle: 'Outline',
+      urls: [
+        for (var page = 1; page <= 4; page++)
+          'https://shadowmere.xyz/api/proxies/?is_active=true&page=$page',
+      ],
+      asset: shadowmereSeedAsset,
+      aggregateUrls: true,
+      maxBytes: 96 * 1024,
+      optional: true,
+    ),
+    FreeConfigSource(
+      id: 'shadowmere-seed',
+      title: 'Outline / Shadowmere (کلیدهای آفلاین)',
+      shortTitle: 'Outline',
+      asset: shadowmereSeedAsset,
+      optional: true,
+    ),
+    // Mahsa NG's public subscription files (mahsanet/MahsaFreeConfig). Each
+    // file is a base64 subscription; MCI and MTN have separate pools.
+    for (final operator in ['mci', 'mtn'])
+      for (var i = 1; i <= 4; i++)
+        FreeConfigSource(
+          id: 'mahsa-$operator-$i',
+          title: 'Mahsa NG — ${operator.toUpperCase()} (ساب $i)',
+          shortTitle: 'Mahsa NG',
+          urls: [
+            'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/$operator/sub_$i.txt',
+            'https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/$operator/sub_$i.txt',
+          ],
+          maxBytes: 64 * 1024,
+        ),
+    // OpenRay's tested Shadowsocks (Outline-compatible) pool.
+    FreeConfigSource(
+      id: 'openray-ss',
+      title: 'OpenRay (Outline/SS)',
+      shortTitle: 'OpenRay',
+      urls: [
+        'https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/kind/ss.txt',
+        'https://cdn.jsdelivr.net/gh/sakha1370/OpenRay@main/output/kind/ss.txt',
+      ],
+      maxBytes: 128 * 1024,
+    ),
+    // Extra public aggregators also used by MLM VPN's free-config engine.
+    FreeConfigSource(
+      id: 'v2rayroot-vless',
+      title: 'V2RayRoot (VLESS)',
+      shortTitle: 'V2RayRoot',
+      urls: [
+        'https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vless.txt',
+        'https://cdn.jsdelivr.net/gh/V2RayRoot/V2RayConfig@main/Config/vless.txt',
+      ],
+      maxBytes: 128 * 1024,
+      optional: true,
+    ),
+    FreeConfigSource(
+      id: 'multi-proxy-tested',
+      title: 'Multi-Proxy Config Fetcher (تست‌شده)',
+      shortTitle: 'MultiProxy',
+      urls: [
+        'https://raw.githubusercontent.com/4n0nymou3/multi-proxy-config-fetcher/refs/heads/main/configs/proxy_configs_tested.txt',
+        'https://cdn.jsdelivr.net/gh/4n0nymou3/multi-proxy-config-fetcher@main/configs/proxy_configs_tested.txt',
+      ],
+      maxBytes: 256 * 1024,
+      optional: true,
+    ),
+    FreeConfigSource(
+      id: 'kingo-vpn',
+      title: 'Kingo VPN',
+      shortTitle: 'Kingo',
+      urls: [
+        'https://raw.githubusercontent.com/kingowow/Kingo-vpn/refs/heads/main/server/KingoVpn.txt',
+        'https://cdn.jsdelivr.net/gh/kingowow/Kingo-vpn@main/server/KingoVpn.txt',
+      ],
+      maxBytes: 256 * 1024,
+      optional: true,
+    ),
     FreeConfigSource(
       id: 'bahemmat-tested',
       title: 'V2ray-Collector (تست‌شده)',
+      shortTitle: 'V2ray-Collector',
       urls: [
         'https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/Tested.txt',
         'https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/Tested.txt',
@@ -169,6 +271,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'bahemmat-all',
       title: 'V2ray-Collector (تلگرام و گیت‌هاب)',
+      shortTitle: 'V2ray-Collector',
       urls: [
         'https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/all_servers.txt',
         'https://cdn.jsdelivr.net/gh/MohammadBahemmat/V2ray-Collector@main/all_servers.txt',
@@ -179,6 +282,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'radikal-fast',
       title: 'Free-v2ray-Configs (کانال Raydikalx)',
+      shortTitle: 'Radikal',
       urls: [
         'https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/fast/configs.txt',
         'https://cdn.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/fast/configs.txt',
@@ -189,6 +293,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tgconfex',
       title: 'TGConfeX (جمع‌آور کانال‌های تلگرامی)',
+      shortTitle: 'TGConfeX',
       urls: [
         'https://raw.githubusercontent.com/fifthidea/TGConfeX/main/sub/decoded-plaintext.txt',
         'https://cdn.jsdelivr.net/gh/fifthidea/TGConfeX@main/sub/decoded-plaintext.txt',
@@ -199,6 +304,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'idolvpn',
       title: 'Automate-V2ray-Config-Collector',
+      shortTitle: 'IdolVPN',
       urls: [
         'https://raw.githubusercontent.com/Idolvpn/Automate-V2ray-Config-Collector/main/configs/mix_sub.txt',
         'https://cdn.jsdelivr.net/gh/Idolvpn/Automate-V2ray-Config-Collector@main/configs/mix_sub.txt',
@@ -209,6 +315,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'mahdibland-eternity',
       title: 'V2RayAggregator (Eternity)',
+      shortTitle: 'Eternity',
       urls: [
         'https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/Eternity',
         'https://cdn.jsdelivr.net/gh/mahdibland/V2RayAggregator@master/Eternity',
@@ -219,6 +326,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'pawdroid',
       title: 'Free-servers',
+      shortTitle: 'Pawdroid',
       urls: [
         'https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub',
         'https://cdn.jsdelivr.net/gh/Pawdroid/Free-servers@main/sub',
@@ -229,6 +337,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'mfuu',
       title: 'mfuu/v2ray',
+      shortTitle: 'mfuu',
       urls: [
         'https://raw.githubusercontent.com/mfuu/v2ray/master/sub',
         'https://cdn.jsdelivr.net/gh/mfuu/v2ray@master/sub',
@@ -239,6 +348,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'aliilapro',
       title: 'v2rayNG-Config',
+      shortTitle: 'v2rayNG',
       urls: [
         'https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt',
         'https://cdn.jsdelivr.net/gh/ALIILAPRO/v2rayNG-Config@main/server.txt',
@@ -249,6 +359,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tg-farah',
       title: 'تلگرام: Farah_VPN',
+      shortTitle: 'تلگرام',
       urls: _telegramUrls('Farah_VPN'),
       maxBytes: 200 * 1024,
       telegram: true,
@@ -257,6 +368,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tg-configshub',
       title: 'تلگرام: ConfigsHUB',
+      shortTitle: 'تلگرام',
       urls: _telegramUrls('ConfigsHUB'),
       maxBytes: 200 * 1024,
       telegram: true,
@@ -265,6 +377,7 @@ class FreeConfigsService extends ChangeNotifier {
     FreeConfigSource(
       id: 'tg-galaxy',
       title: 'تلگرام: GalaxyMVPN',
+      shortTitle: 'تلگرام',
       urls: _telegramUrls('GalaxyMVPN'),
       maxBytes: 200 * 1024,
       telegram: true,
@@ -650,8 +763,12 @@ class FreeConfigsService extends ChangeNotifier {
     final newConfigs = <SingBoxServerConfig>[
       for (final item in kept)
         item.candidate.config.copyWith(
-          name:
-              'رایگان | ${protocolLabel(item.candidate.config.protocol)} | ${item.ping}ms',
+          name: [
+            'رایگان',
+            if (item.candidate.sourceTitle != null) item.candidate.sourceTitle!,
+            protocolLabel(item.candidate.config.protocol),
+            '${item.ping}ms',
+          ].join(' | '),
         ),
     ];
 
@@ -807,16 +924,26 @@ class FreeConfigsService extends ChangeNotifier {
       if (parts.length >= 4) {
         final owner = parts[0];
         final repo = parts[1];
-        final branch = parts[2];
-        final file = parts.sublist(3).join('/');
-        yield 'https://cdn.statically.io/gh/$owner/$repo/$branch/$file';
-        yield 'https://raw.githack.com/$owner/$repo/$branch/$file';
+        var branchIndex = 2;
+        // GitHub raw URLs may spell the ref as `refs/heads/<branch>`.
+        if (parts.length >= 6 &&
+            parts[2] == 'refs' &&
+            parts[3] == 'heads') {
+          branchIndex = 4;
+        }
+        if (parts.length > branchIndex + 1) {
+          final branch = parts[branchIndex];
+          final file = parts.sublist(branchIndex + 1).join('/');
+          yield 'https://cdn.statically.io/gh/$owner/$repo/$branch/$file';
+          yield 'https://raw.githack.com/$owner/$repo/$branch/$file';
+        }
       }
     }
     yield* otherUrls;
   }
 
   Future<_SourceResult> _fetchSource(FreeConfigSource source) async {
+    if (source.aggregateUrls) return _fetchAggregate(source);
     Object? lastError;
     for (final url in _candidateUrls(source)) {
       if (_cancelled) return _SourceResult(source, error: 'cancelled');
@@ -836,7 +963,60 @@ class FreeConfigsService extends ChangeNotifier {
         lastError = e;
       }
     }
+    final assetText = await _loadAsset(source.asset);
+    if (assetText != null && assetText.trim().isNotEmpty) {
+      return _SourceResult(source, text: assetText);
+    }
     return _SourceResult(source, error: _shortError(lastError));
+  }
+
+  /// Fetches every URL of a paginated API source concurrently and combines
+  /// whatever succeeded, plus the bundled asset fallback when present.
+  Future<_SourceResult> _fetchAggregate(FreeConfigSource source) async {
+    final bodies = <String>[];
+    Object? lastError;
+    var anyTruncated = false;
+    if (source.urls.isNotEmpty) {
+      await Future.wait(source.urls.map((url) async {
+        if (_cancelled) return;
+        try {
+          final res = await _fetchUrl(
+            url,
+            maxBytes: source.maxBytes,
+            timeout: const Duration(seconds: 9),
+          );
+          if (_cancelled) return;
+          if (res.text.trim().isNotEmpty) {
+            bodies.add(res.text);
+            anyTruncated = anyTruncated || res.truncated;
+          }
+        } catch (e) {
+          lastError = e;
+        }
+      }));
+    }
+    if (_cancelled) return _SourceResult(source, error: 'cancelled');
+    final assetText = await _loadAsset(source.asset);
+    if (assetText != null && assetText.trim().isNotEmpty) {
+      bodies.add(assetText);
+    }
+    if (bodies.isEmpty) {
+      return _SourceResult(source, error: _shortError(lastError));
+    }
+    return _SourceResult(
+      source,
+      text: bodies.join('\n'),
+      truncated: anyTruncated && source.urls.isNotEmpty && bodies.length == 1,
+    );
+  }
+
+  Future<String?> _loadAsset(String? asset) async {
+    if (asset == null || asset.isEmpty) return null;
+    try {
+      return await rootBundle.loadString(asset);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<_FetchResult> _fetchUrl(
@@ -846,7 +1026,7 @@ class FreeConfigsService extends ChangeNotifier {
   }) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 6)
-      ..userAgent = 'SVVPN/1.4 (Android)';
+      ..userAgent = 'SVVPN/1.5 (Android)';
     _activeClients.add(client);
     try {
       final request = await client.getUrl(Uri.parse(url)).timeout(timeout);
@@ -929,6 +1109,7 @@ class FreeConfigsService extends ChangeNotifier {
             config: config,
             link: link,
             sourceId: result.source.id,
+            sourceTitle: result.source.shortTitle,
             protocol: outbound.type,
           ),
         );
@@ -1196,11 +1377,13 @@ class _Candidate {
     required this.link,
     required this.sourceId,
     required this.protocol,
+    this.sourceTitle,
   });
 
   final SingBoxServerConfig config;
   final String link;
   final String sourceId;
+  final String? sourceTitle;
   final String protocol;
 }
 

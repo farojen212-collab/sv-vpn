@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 
-/// Central palette for the app's dark, glassy look.
+/// Central palette for the app's deep-navy, glassy look (inspired by modern
+/// one-tap VPN dashboards): near-black navy background, layered blue surfaces
+/// and a bright blue primary with cyan/violet accents.
 abstract final class AppColors {
-  static const bg = Color(0xFF060A13);
-  static const bgSoft = Color(0xFF0A1120);
-  static const surface = Color(0xFF0D1628);
-  static const surfaceHigh = Color(0xFF13203A);
-  static const border = Color(0x1FFFFFFF);
-  static const borderStrong = Color(0x33FFFFFF);
-  static const primary = Color(0xFF2DD4BF);
+  static const bg = Color(0xFF050A17);
+  static const bgSoft = Color(0xFF091125);
+  static const surface = Color(0xFF0C1630);
+  static const surfaceHigh = Color(0xFF13224A);
+  static const border = Color(0x1AFFFFFF);
+  static const borderStrong = Color(0x38FFFFFF);
+  static const primary = Color(0xFF3B82F6);
+  static const primaryBright = Color(0xFF60A5FA);
   static const cyan = Color(0xFF22D3EE);
-  static const accent = Color(0xFF818CF8);
+  static const accent = Color(0xFF8B5CF6);
   static const success = Color(0xFF34D399);
-  static const danger = Color(0xFFF87171);
+  static const danger = Color(0xFFFB7185);
   static const warning = Color(0xFFFBBF24);
-  static const muted = Color(0xFF8FA3BF);
+  static const muted = Color(0xFF8DA2C0);
 }
 
 ThemeData buildAppTheme() {
@@ -25,9 +28,9 @@ ThemeData buildAppTheme() {
         brightness: Brightness.dark,
       ).copyWith(
         primary: AppColors.primary,
-        onPrimary: const Color(0xFF042F2E),
+        onPrimary: Colors.white,
         secondary: AppColors.accent,
-        onSecondary: const Color(0xFF0B1020),
+        onSecondary: Colors.white,
         surface: AppColors.surface,
         onSurface: Colors.white,
         error: AppColors.danger,
@@ -145,7 +148,7 @@ ThemeData buildAppTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.primary,
-        foregroundColor: const Color(0xFF042F2E),
+        foregroundColor: Colors.white,
         disabledBackgroundColor: AppColors.surfaceHigh,
         disabledForegroundColor: AppColors.muted,
         minimumSize: const Size(48, 48),
@@ -252,7 +255,7 @@ ThemeData buildAppTheme() {
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? const Color(0xFF042F2E)
+            ? Colors.white
             : AppColors.muted,
       ),
       trackColor: WidgetStateProperty.resolveWith(

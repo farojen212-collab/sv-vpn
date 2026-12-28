@@ -92,28 +92,45 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub
 
-      - name: Cache Aether cores
+      - name: Cache embedded core archives
         uses: actions/cache@v4
         with:
-          path: android/build/aether-cache
-          key: aether-${{ runner.os }}-v2.5.0
+          path: |
+            android/build/aether-cache
+            android/build/geph-cache
+          key: cores-${{ runner.os }}-v2-aether-v2.5.0-geph-5.9.5
 
-      - name: Build split release APKs
-        run: flutter build apk --release --split-per-abi --no-pub
+      - name: Build universal release APK
+        run: flutter build apk --release --no-pub
 
-      - name: Verify APK signing certificate
+      - name: Verify universal APK (versionCode and signing certificate)
+        env:
+          VERSION_CODE: ${{ steps.meta.outputs.code }}
         run: |
           set -euo pipefail
-          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
-          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
-            echo "Verifying $apk"
-            "$apksigner" verify --print-certs "$apk" > /tmp/apksigner.out
-            cat /tmp/apksigner.out
-            if ! grep -qi "aeff913700650aa7359b14fb7ce66dfaa797f64694dd3297a97da6e7ec69b954" /tmp/apksigner.out; then
-              echo "::error::Signing certificate mismatch in $apk"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -f "$apk"
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+          badging=$("$aapt2" dump badging "$apk")
+          echo "$badging" | head -n 3
+          if ! echo "$badging" | head -n1 | grep -q "versionCode='$VERSION_CODE'"; then
+            echo "::error::Unexpected versionCode in $apk (expected $VERSION_CODE)"
+            exit 1
+          fi
+          echo "$badging" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|uses-permission)" | head -n 12
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            if ! echo "$badging" | grep -q "'$abi'"; then
+              echo "::error::Universal APK is missing ABI $abi"
               exit 1
             fi
           done
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          "$apksigner" verify --print-certs "$apk" > /tmp/apksigner.out
+          cat /tmp/apksigner.out
+          if ! grep -qi "aeff913700650aa7359b14fb7ce66dfaa797f64694dd3297a97da6e7ec69b954" /tmp/apksigner.out; then
+            echo "::error::Signing certificate mismatch in $apk"
+            exit 1
+          fi
 
       - name: Prepare release assets and update.json
         env:
@@ -123,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp build/app/outputs/flutter-apk/app-*-release.apk release-assets/
+          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/SV-VPN-${VERSION_NAME}-universal.apk"
           python3 - <<'PY'
           import datetime, hashlib, json, os, pathlib
           name = os.environ["VERSION_NAME"]
@@ -131,37 +148,38 @@ jobs:
           tag = os.environ["TAG"]
           repo = os.environ["GITHUB_REPOSITORY"]
           changelog = pathlib.Path("changelog.txt").read_text(encoding="utf-8").strip()
-          abis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
-          apk_urls = {}
-          sha = {}
-          rows = []
-          for abi in abis:
-              fname = f"app-{abi}-release.apk"
-              path = pathlib.Path("release-assets") / fname
-              if not path.exists():
-                  raise SystemExit(f"missing {path}")
-              digest = hashlib.sha256(path.read_bytes()).hexdigest()
-              apk_urls[abi] = f"https://github.com/{repo}/releases/download/{tag}/{fname}"
-              sha[abi] = digest
-              rows.append((abi, fname, digest))
+          fname = f"SV-VPN-{name}-universal.apk"
+          path = pathlib.Path("release-assets") / fname
+          if not path.exists():
+              raise SystemExit(f"missing {path}")
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          apk_url = f"https://github.com/{repo}/releases/download/{tag}/{fname}"
           manifest = {
               "versionCode": code,
               "versionName": name,
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "changelog": changelog,
-              "apkUrls": apk_urls,
-              "sha256": sha,
+              "apkUrl": apk_url,
+              "apkSha256": digest,
           }
           out = pathlib.Path("release-assets/update.json")
           out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-          notes = [f"# SV VPN {name}", "", changelog, "", "## فایل‌ها", "", "| معماری | فایل | SHA-256 |", "|---|---|---|"]
-          for abi, fname, digest in rows:
-              notes.append(f"| {abi} | `{fname}` | `{digest}` |")
-          notes += [
+          notes = [
+              f"# SV VPN {name}",
               "",
-              f"نسخه: `{name}+{code}` (versionCode پایه `{code}`؛ split-per-abi: `{2 * 1000 + code}` / `{1 * 1000 + code}` / `{4 * 1000 + code}`).",
+              changelog,
               "",
-              "APKها با کلید debug ثابت SV VPN امضا شده‌اند. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به SV VPN بدهید.",
+              "## فایل‌ها",
+              "",
+              "| فایل | SHA-256 |",
+              "|---|---|",
+              f"| `{fname}` | `{digest}` |",
+              "",
+              f"نسخه: `{name}+{code}` (versionCode یکپارچه و مطلق `{code}` برای همهٔ معماری‌ها: arm64-v8a، armeabi-v7a و x86_64؛ هستهٔ Geph فقط روی arm64-v8a و armeabi-v7a).",
+              "",
+              "این تنها APK جهانی (universal) نسخه است و جای سه APK جداگانهٔ قبلی را گرفته؛ روی نسخه‌های ۱.۴.۱ و قدیمی‌تر به‌صورت درجا آپدیت می‌شود.",
+              "",
+              "APK با کلید ثابت SV VPN امضا شده است. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به SV VPN بدهید.",
           ]
           pathlib.Path("release-assets/RELEASE_NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
           print("Generated update.json:", json.dumps(manifest, ensure_ascii=False))
@@ -175,9 +193,7 @@ jobs:
         run: |
           set -euo pipefail
           assets=(
-            release-assets/app-arm64-v8a-release.apk
-            release-assets/app-armeabi-v7a-release.apk
-            release-assets/app-x86_64-release.apk
+            "release-assets/SV-VPN-${VERSION_NAME}-universal.apk"
             release-assets/update.json
           )
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

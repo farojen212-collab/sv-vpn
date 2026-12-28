@@ -310,7 +310,7 @@ class _LogsTabState extends State<LogsTab> {
                       ),
                       child: const Icon(
                         Icons.shield_rounded,
-                        color: Color(0xFF042F2E),
+                        color: Colors.white,
                         size: 23,
                       ),
                     ),
@@ -342,7 +342,7 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، و هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (Psiphon) و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/Psiphon/Tor (بدون حساب و کانفیگ)، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. کانفیگ‌های رایگان از منابع عمومی و کانال‌های تلگرامی دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core و lyrebird) توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.',
+                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (Psiphon)، کتابخانهٔ رسمی و بدون تغییر Geph 5.9.5 (libgeph.so؛ عموماً MPL-2.0 و کتابخانه‌های سطح پایین ISC) و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/Psiphon/Tor/Geph (بدون حساب و کانفیگ)، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. کانفیگ‌های رایگان از منابع عمومی واقعی (از جمله Outline/Shadowmere، Mahsa NG، OpenRay و کانال‌های تلگرامی) دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core و lyrebird) و Geph، توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.\n\nرابط کاربری با الهام از MLM VPN بازطراحی شده است — Original developer: mlmvpn (https://github.com/mlmvpn)',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
                 ),
               ],
@@ -368,7 +368,7 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0) و sing-box (GPL-3.0) استفاده می‌کنند. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
+                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0)، sing-box (GPL-3.0) و کتابخانهٔ رسمی Geph 5.9.5 (عموماً MPL-2.0؛ کتابخانه‌های سطح پایین ISC) استفاده می‌کنند. پل Kotlin گف با الهام از پروژهٔ GPL-3.0 MLM VPN ساخته شده است — Original developer: mlmvpn — https://github.com/mlmvpn. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
                 ),
                 const SizedBox(height: 10),
@@ -399,6 +399,21 @@ class _LogsTabState extends State<LogsTab> {
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
                       icon: const Icon(Icons.open_in_new_rounded, size: 15),
                       label: const Text('Psiphon core'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(
+                        'https://github.com/geph-official/geph5',
+                        'Geph 5',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Geph 5'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(kMlmVpnUrl, 'MLM VPN'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('MLM VPN (mlmvpn)'),
                     ),
                   ],
                 ),
@@ -542,7 +557,7 @@ class _LogsTabState extends State<LogsTab> {
         if (logs.isEmpty) {
           return const Center(
             child: Text(
-              'گزارشی نیست. هنگام استفاده از WARP، Psiphon یا Tor داخلی، گزارش هسته اینجا نمایش داده می‌شود.',
+              'گزارشی نیست. هنگام استفاده از WARP، Psiphon، Tor یا Geph داخلی، گزارش هسته اینجا نمایش داده می‌شود.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Vazirmatn',

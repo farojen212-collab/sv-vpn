@@ -8,8 +8,9 @@ import 'free_configs_service.dart';
 import 'native_bridge.dart';
 import 'openvpn_controller.dart';
 
-/// Built-in free cores: Aether (Cloudflare WARP), Psiphon and Tor (Arti).
-enum EmbeddedCoreKind { warp, psiphon, tor }
+/// Built-in free cores: Aether (Cloudflare WARP), Psiphon, Tor (Arti) and
+/// Geph 5 (unmodified official `libgeph.so`, ISC/MPL-2.0).
+enum EmbeddedCoreKind { warp, psiphon, tor, geph }
 
 EmbeddedCoreKind? embeddedKindFromId(String? id) {
   for (final kind in EmbeddedCoreKind.values) {
@@ -23,24 +24,28 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
         EmbeddedCoreKind.warp => 'warp',
         EmbeddedCoreKind.psiphon => 'psiphon',
         EmbeddedCoreKind.tor => 'tor',
+        EmbeddedCoreKind.geph => 'geph',
       };
 
   String get shortName => switch (this) {
         EmbeddedCoreKind.warp => 'WARP',
         EmbeddedCoreKind.psiphon => 'Psiphon',
         EmbeddedCoreKind.tor => 'Tor',
+        EmbeddedCoreKind.geph => 'Geph',
       };
 
   String get title => switch (this) {
         EmbeddedCoreKind.warp => 'WARP (کلودفلر)',
         EmbeddedCoreKind.psiphon => 'Psiphon (سایفون)',
         EmbeddedCoreKind.tor => 'Tor (تور)',
+        EmbeddedCoreKind.geph => 'Geph (گف)',
       };
 
   String get homeName => switch (this) {
         EmbeddedCoreKind.warp => 'WARP داخلی',
         EmbeddedCoreKind.psiphon => 'Psiphon داخلی',
         EmbeddedCoreKind.tor => 'Tor داخلی',
+        EmbeddedCoreKind.geph => 'Geph داخلی',
       };
 
   String get description => switch (this) {
@@ -50,6 +55,8 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
           'شبکهٔ رایگان Psiphon با هستهٔ رسمی psiphon-tunnel-core؛ بدون حساب و بدون کانفیگ، با انتخاب هوشمند سرور.',
         EmbeddedCoreKind.tor =>
           'شبکهٔ Tor با هستهٔ Arti و پل‌های obfs4/snowflake؛ رایگان و بدون حساب. راه‌اندازی تور ممکن است چند دقیقه طول بکشد.',
+        EmbeddedCoreKind.geph =>
+          'شبکهٔ رایگان Geph 5 با هستهٔ رسمی و بدون تغییر libgeph.so (نسخهٔ 5.9.5)؛ بدون ایمیل یا شماره تلفن. بار اول یک کد حساب رایگان با حل پازل اثبات‌کار روی همین گوشی ساخته و به‌صورت خصوصی ذخیره می‌شود؛ چند دقیقه ممکن است طول بکشد. فقط arm64-v8a و armeabi-v7a.',
       };
 
   String get waitingMessage => switch (this) {
@@ -57,6 +64,8 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
           'در حال جست‌وجوی گیتوی WARP و برقراری تونل…',
         EmbeddedCoreKind.psiphon => 'در حال اتصال به شبکهٔ Psiphon…',
         EmbeddedCoreKind.tor => 'در حال راه‌اندازی Tor و دریافت پل…',
+        EmbeddedCoreKind.geph =>
+          'در حال اتصال به شبکهٔ Geph (ساخت حساب رایگان در بار اول ممکن است چند دقیقه طول بکشد)…',
       };
 }
 
@@ -344,9 +353,13 @@ class EmbeddedCoresService extends ChangeNotifier {
   }
 
   Future<int?> _waitReady(EmbeddedCoreKind kind, int seq) async {
-    final timeout = kind == EmbeddedCoreKind.psiphon
-        ? const Duration(seconds: 200)
-        : const Duration(seconds: 320);
+    // Geph's first run solves a proof-of-work registration puzzle on the phone
+    // (up to 9 minutes natively) before connecting, so allow a generous window.
+    final timeout = switch (kind) {
+      EmbeddedCoreKind.psiphon => const Duration(seconds: 200),
+      EmbeddedCoreKind.geph => const Duration(minutes: 15),
+      _ => const Duration(seconds: 320),
+    };
     final deadline = DateTime.now().add(timeout);
     while (seq == _opSeq && _phase == EmbeddedPhase.starting) {
       if (DateTime.now().isAfter(deadline)) {
@@ -631,6 +644,9 @@ class EmbeddedCoresService extends ChangeNotifier {
     if (!_cpuSupported) {
       return 'پردازندهٔ این دستگاه از هستهٔ داخلی پشتیبانی نمی‌کند (فقط arm64-v8a، armeabi-v7a و x86_64).';
     }
+    if (kind == EmbeddedCoreKind.geph) {
+      return 'هستهٔ Geph فقط روی پردازنده‌های arm64-v8a و armeabi-v7a در دسترس است و برای پردازندهٔ این دستگاه (${_abi.isEmpty ? 'نامشخص' : _abi}) در برنامه قرار ندارد.';
+    }
     return 'هستهٔ ${kind.shortName} در این نسخه از برنامه پیدا نشد. برنامه را دوباره نصب کن.';
   }
 
@@ -643,6 +659,25 @@ class EmbeddedCoresService extends ChangeNotifier {
         c == 'missing_psiphon' ||
         c == 'missing_lyrebird') {
       return 'هستهٔ داخلی در این نسخه از برنامه پیدا نشد. برنامه را دوباره نصب کن.';
+    }
+    if (c == 'missing_geph') {
+      return 'هستهٔ Geph در این نسخه برای پردازندهٔ این دستگاه موجود نیست (Geph فقط arm64-v8a و armeabi-v7a را پشتیبانی می‌کند).';
+    }
+    if (c == 'geph_query_start_failed') {
+      return 'راه‌اندازی موتور Geph برای ساخت حساب رایگان ممکن نشد. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'geph_registration_failed' || c == 'geph_bad_account_code') {
+      return 'ساخت حساب رایگان Geph کامل نشد (پازل اثبات‌کار یا ارتباط با سرورهای Geph). دوباره تلاش کن.';
+    }
+    if (c == 'geph_connect_timeout' || c == 'geph_socks_not_ready') {
+      return 'زمان اتصال به شبکهٔ Geph تمام شد. ممکن است شبکه یا فیلترینگ مانع شده باشد؛ دوباره تلاش کن.';
+    }
+    if (c == 'geph_exited_early') {
+      return 'موتور Geph پیش از برقراری اتصال متوقف شد. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c.startsWith('geph_failed:')) {
+      final raw = c.substring('geph_failed:'.length).trim();
+      return 'موتور Geph خطا داد: ${raw.isEmpty ? 'خطای نامشخص' : raw}';
     }
     if (c == 'timeout') {
       return 'زمان اتصال تمام شد. شبکه یا فیلترینگ را بررسی کن و دوباره تلاش کن.';
