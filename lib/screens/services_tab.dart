@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../services/embedded_cores_service.dart';
 import '../services/native_bridge.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -96,7 +97,10 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
 
   void _onAppChanged() {
     final tab = widget.app.tab;
-    if (tab == 3 && _lastTab != 3) _refreshInstalled();
+    if (tab == 3 && _lastTab != 3) {
+      _refreshInstalled();
+      widget.app.embedded.refreshLogs();
+    }
     _lastTab = tab;
   }
 
@@ -192,8 +196,8 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
           ),
           children: [
             PageHeader(
-              title: 'تور و سرویسهای رسمی',
-              subtitle: 'Tor، Lantern، Psiphon، Geph، Outline، Argo و بیشتر',
+              title: 'سرویس‌های داخلی و اپ‌های رسمی',
+              subtitle: 'WARP، Psiphon و Tor داخل برنامه — بدون حساب و رایگان',
               trailing: IconButton(
                 tooltip: 'بررسی دوباره نصب بودن اپها',
                 onPressed: _refreshInstalled,
@@ -205,6 +209,13 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
                       )
                     : const Icon(Icons.refresh_rounded),
               ),
+            ),
+            _EmbeddedCoresSection(app: widget.app),
+            const SizedBox(height: 22),
+            const SectionTitle(
+              'تور و اپ‌های رسمی',
+              subtitle:
+                  'اگر Orbot یا اپ رسمی را ترجیح می‌دهی، از این بخش باز یا نصبشان کن. در اندروید فقط یک VPN می‌تواند هم‌زمان فعال باشد.',
             ),
             _TorCard(
               installed: orbotInstalled,
@@ -279,6 +290,424 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
             const _WhyNote(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _EmbeddedCoresSection extends StatelessWidget {
+  const _EmbeddedCoresSection({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle(
+          'سرویس‌های داخلی رایگان (بدون حساب)',
+          subtitle:
+              'این هسته‌های متن‌باز داخل خود SV VPN اجرا می‌شوند و کل ترافیک دستگاه را از سرویس رایگانشان عبور می‌دهند؛ نه کانفیگ می‌خواهند و نه حساب.',
+        ),
+        ListenableBuilder(
+          listenable: app.embedded,
+          builder: (context, _) {
+            final emb = app.embedded;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!emb.loaded)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: LinearProgressIndicator(minHeight: 3),
+                  ),
+                for (final kind in EmbeddedCoreKind.values) ...[
+                  _EmbeddedCoreCard(app: app, kind: kind),
+                  const SizedBox(height: 10),
+                ],
+                _EmbeddedWhyCard(embedded: emb),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _EmbeddedCoreCard extends StatelessWidget {
+  const _EmbeddedCoreCard({required this.app, required this.kind});
+
+  final AppState app;
+  final EmbeddedCoreKind kind;
+
+  Color get _color => switch (kind) {
+        EmbeddedCoreKind.warp => const Color(0xFFF6821F),
+        EmbeddedCoreKind.psiphon => AppColors.primary,
+        EmbeddedCoreKind.tor => AppColors.accent,
+      };
+
+  IconData get _icon => switch (kind) {
+        EmbeddedCoreKind.warp => Icons.cloud_rounded,
+        EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
+        EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
+      };
+
+  Future<void> _connect(BuildContext context) async {
+    showAppSnack(
+      context,
+      'در حال آماده‌سازی ${kind.shortName}… برای لغو دوباره بزن.',
+    );
+    await app.embedded.connect(kind);
+  }
+
+  void _showLogs(BuildContext context) {
+    final logs = app.embedded.logs;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('گزارش ${kind.shortName}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 340,
+          child: logs.isEmpty
+              ? Center(
+                  child: Text(
+                    'هنوز گزارشی نیست.',
+                    style: Theme.of(dialogContext).textTheme.bodySmall,
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: logs.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 4),
+                  itemBuilder: (context, index) => SelectableText(
+                    logs[index],
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      height: 1.45,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final emb = app.embedded;
+    final connected = emb.isKindConnected(kind);
+    final starting = emb.isKindStarting(kind);
+    final stopping = emb.isKindStopping(kind);
+    final errored = emb.isKindError(kind);
+    final available = emb.isAvailable(kind);
+    final busyGlobal = emb.isConnecting || emb.isStopping;
+    final hasLogs =
+        emb.logs.isNotEmpty && (starting || connected || errored);
+
+    final InfoBadge badge;
+    if (connected) {
+      badge = const InfoBadge(label: 'متصل', color: AppColors.success);
+    } else if (starting) {
+      badge = const InfoBadge(label: 'در حال اتصال', color: AppColors.warning);
+    } else if (stopping) {
+      badge = const InfoBadge(label: 'در حال قطع', color: AppColors.warning);
+    } else if (errored) {
+      badge = const InfoBadge(label: 'خطا', color: AppColors.danger);
+    } else {
+      badge = InfoBadge(
+        label: available ? 'رایگان' : 'ناموجود',
+        color: available ? AppColors.primary : AppColors.muted,
+      );
+    }
+
+    Widget actionButton;
+    if (starting) {
+      actionButton = FilledButton.tonalIcon(
+        onPressed: () => emb.disconnect(),
+        icon: const Icon(Icons.close_rounded, size: 18),
+        label: const Text('لغو اتصال'),
+      );
+    } else if (stopping) {
+      actionButton = FilledButton.tonalIcon(
+        onPressed: null,
+        icon: const Icon(Icons.hourglass_bottom_rounded, size: 18),
+        label: const Text('در حال توقف…'),
+      );
+    } else if (connected) {
+      actionButton = FilledButton.icon(
+        onPressed: () => emb.disconnect(),
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.danger.withValues(alpha: 0.16),
+          foregroundColor: AppColors.danger,
+        ),
+        icon: const Icon(Icons.power_settings_new_rounded, size: 18),
+        label: const Text('قطع اتصال'),
+      );
+    } else if (!available) {
+      actionButton = FilledButton.tonalIcon(
+        onPressed: null,
+        icon: const Icon(Icons.block_rounded, size: 18),
+        label: const Text('در دسترس نیست'),
+      );
+    } else if (errored) {
+      actionButton = FilledButton.tonalIcon(
+        onPressed: busyGlobal ? null : () => _connect(context),
+        icon: const Icon(Icons.refresh_rounded, size: 18),
+        label: const Text('تلاش دوباره'),
+      );
+    } else {
+      actionButton = FilledButton.icon(
+        onPressed: busyGlobal ? null : () => _connect(context),
+        style: FilledButton.styleFrom(
+          backgroundColor: _color.withValues(alpha: 0.16),
+          foregroundColor: _color,
+        ),
+        icon: const Icon(Icons.power_settings_new_rounded, size: 18),
+        label: const Text('اتصال'),
+      );
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      borderColor: connected || starting
+          ? _color.withValues(alpha: 0.45)
+          : errored
+              ? AppColors.danger.withValues(alpha: 0.35)
+              : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: _color.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(_icon, color: _color, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        kind.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Vazirmatn',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    badge,
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            kind.description,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.75),
+          ),
+          if (!available) ...[
+            const SizedBox(height: 10),
+            Text(
+              emb.cpuSupported
+                  ? 'هستهٔ این سرویس در این بستهٔ برنامه نیست؛ نسخهٔ مناسب پردازنده را نصب کن.'
+                  : 'پردازندهٔ این دستگاه از هستهٔ داخلی پشتیبانی نمی‌کند.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: AppColors.warning, height: 1.7),
+            ),
+          ],
+          if (starting) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: emb.progress == null
+                    ? null
+                    : (emb.progress! / 100).clamp(0.0, 1.0),
+                minHeight: 5,
+                backgroundColor: AppColors.border,
+                color: _color,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              emb.progressText ?? kind.waitingMessage,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (emb.logs.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                emb.logs.last,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 10.5,
+                  height: 1.4,
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ],
+          if (stopping) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(minHeight: 3),
+          ],
+          if (connected) ...[
+            const SizedBox(height: 10),
+            Text(
+              'اتصال برقرار است؛ ترافیک کل دستگاه از این هسته عبور می‌کند.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.success,
+                    height: 1.7,
+                  ),
+            ),
+          ],
+          if (errored) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.danger.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: AppColors.danger,
+                    size: 17,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      emb.error ?? 'اتصال ناموفق بود.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: const Color(0xFFFECACA),
+                            height: 1.65,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (emb.isConnected && !connected) ...[
+            const SizedBox(height: 10),
+            Text(
+              'هستهٔ ${emb.kind?.shortName ?? 'دیگر'} فعال است؛ با زدن اتصال، اتصال فعلی قطع و این هسته شروع می‌شود.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(fontSize: 11, height: 1.7),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              actionButton,
+              if (hasLogs)
+                OutlinedButton.icon(
+                  onPressed: () => _showLogs(context),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
+                  icon: const Icon(Icons.article_outlined, size: 17),
+                  label: const Text('گزارش اتصال'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmbeddedWhyCard extends StatelessWidget {
+  const _EmbeddedWhyCard({required this.embedded});
+
+  final EmbeddedCoresService embedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final noCore = embedded.loaded &&
+        !embedded.isAvailable(EmbeddedCoreKind.warp) &&
+        !embedded.isAvailable(EmbeddedCoreKind.psiphon) &&
+        !embedded.isAvailable(EmbeddedCoreKind.tor);
+    return AppCard(
+      color: AppColors.primary.withValues(alpha: 0.05),
+      borderColor: AppColors.primary.withValues(alpha: 0.18),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                color: AppColors.primary,
+                size: 19,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'تفاوت با Lantern و Geph چیست؟',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'هسته‌های WARP، Psiphon و Tor متن‌باز هستند و همین‌جا داخل SV VPN اجرا می‌شوند؛ رایگان‌اند و به حساب کاربری نیاز ندارند. Lantern و Geph متن‌باز نیستند و اندروید هم فقط یک VPN را هم‌زمان فعال می‌کند، برای همین این دو فقط به‌صورت میانبر اپ رسمی در پایین در دسترس‌اند.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
+          ),
+          if (!embedded.cpuSupported || noCore) ...[
+            const SizedBox(height: 8),
+            Text(
+              'هستهٔ داخلی فقط روی arm64-v8a، armeabi-v7a و x86_64 در دسترس است. پردازندهٔ شناسایی‌شده: ${embedded.abi.isEmpty ? 'نامشخص' : embedded.abi}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: AppColors.warning,
+                    height: 1.7,
+                  ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -606,15 +1035,17 @@ class _WhyNote extends StatelessWidget {
             children: [
               const Icon(Icons.help_outline_rounded, color: AppColors.primary, size: 19),
               const SizedBox(width: 8),
-              Text(
-                'چرا Lantern، Psiphon و Geph داخل خود SV VPN نیستند؟',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13),
+              Expanded(
+                child: Text(
+                  'چرا Lantern و Geph داخل SV VPN نیستند؟',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'شبکه رایگان این سرویسها متعلق به خودشان است و فقط از طریق اپ رسمی یا کلید اختصاصی خودشان در دسترس است. SV VPN برای آنها میانبر رسمی گذاشته تا اتصال واقعی و قانونی باشد، و برای کانفیگهای V2Ray/Outline/Argo/Mask/Mami هسته واقعی sing-box را داخل خودش اجرا میکند.',
+            'شبکهٔ WARP، Psiphon و Tor متن‌باز و رایگان است و هستهٔ رسمی‌شان داخل خود SV VPN اجرا می‌شود؛ بدون حساب و بدون کانفیگ. Lantern و Geph چون متن‌باز نیستند قابل جاسازی در برنامه نیستند و اندروید هم اجازهٔ فعال بودن هم‌زمان دو VPN را نمی‌دهد؛ برای همین برای آن‌ها میان‌بر اپ رسمی گذاشته شده است. کانفیگ‌های واقعی V2Ray/Outline/Argo/Mask/Mami هم با هستهٔ sing-box داخل همین برنامه اجرا می‌شوند.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
         ],

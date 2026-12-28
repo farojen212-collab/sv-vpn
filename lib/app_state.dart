@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
+import 'services/embedded_cores_service.dart';
 import 'services/free_configs_service.dart';
 import 'services/openvpn_controller.dart';
 import 'services/update_service.dart';
 
 /// Shared UI/app state: current tab, revision counter for server changes,
-/// the OpenVPN controller, the free-configs sync service and the updater.
+/// the OpenVPN controller, the free-configs sync service, the embedded
+/// WARP/Psiphon/Tor cores and the updater.
 class AppState extends ChangeNotifier {
   AppState() {
     openvpn = OpenVpnController();
@@ -13,11 +15,20 @@ class AppState extends ChangeNotifier {
       openvpn: openvpn,
       onServersChanged: serversChanged,
     );
+    embedded = EmbeddedCoresService(
+      openvpn: openvpn,
+      freeConfigs: freeConfigs,
+      onServersChanged: serversChanged,
+    );
+    // Daily sync / probing must not run while an embedded core is starting or
+    // connected, otherwise the probe core competes with the tunnel.
+    freeConfigs.isBusy = () => embedded.isActive;
     updates = UpdateService();
   }
 
   late final OpenVpnController openvpn;
   late final FreeConfigsService freeConfigs;
+  late final EmbeddedCoresService embedded;
   late final UpdateService updates;
 
   int _tab = 0;

@@ -81,6 +81,11 @@ class _OpenVpnTabState extends State<OpenVpnTab> {
   }
 
   Future<void> _connect(OvpnProfile profile) async {
+    if (widget.app.embedded.isActive) {
+      try {
+        await widget.app.embedded.stopForOtherMode();
+      } catch (_) {}
+    }
     if (SingBox.instance.status.isActive) {
       try {
         await SingBox.instance.disconnect();

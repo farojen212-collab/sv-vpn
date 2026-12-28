@@ -231,11 +231,17 @@ class _LogsTabState extends State<LogsTab> {
                     icon: const Icon(Icons.delete_sweep_outlined, size: 17),
                     label: const Text('پاک کردن'),
                   )
-                : TextButton.icon(
-                    onPressed: () => widget.app.openvpn.refreshLogs(),
-                    icon: const Icon(Icons.refresh_rounded, size: 17),
-                    label: const Text('بهروزرسانی'),
-                  ),
+                : _source == 1
+                    ? TextButton.icon(
+                        onPressed: () => widget.app.openvpn.refreshLogs(),
+                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        label: const Text('به‌روزرسانی'),
+                      )
+                    : TextButton.icon(
+                        onPressed: () => widget.app.embedded.refreshLogs(),
+                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        label: const Text('به‌روزرسانی'),
+                      ),
           ),
           AppCard(
             padding: const EdgeInsets.all(12),
@@ -260,6 +266,15 @@ class _LogsTabState extends State<LogsTab> {
                         onTap: () => setState(() => _source = 1),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _SourceChip(
+                        label: 'داخلی',
+                        icon: Icons.public_rounded,
+                        selected: _source == 2,
+                        onTap: () => setState(() => _source = 2),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -268,7 +283,9 @@ class _LogsTabState extends State<LogsTab> {
                   height: 380,
                   child: _source == 0
                       ? _buildSingBoxLogs(context)
-                      : _buildOpenVpnLogs(context),
+                      : _source == 1
+                          ? _buildOpenVpnLogs(context)
+                          : _buildEmbeddedLogs(context),
                 ),
               ],
             ),
@@ -325,8 +342,65 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، و تور از طریق Orbot.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. کانفیگ‌های رایگان از منابع عمومی و کانال‌های تلگرامی دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL (sing-box و OpenVPN) توزیع این برنامه نیز تحت GPL-3.0 است.',
+                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، و هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (Psiphon) و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/Psiphon/Tor (بدون حساب و کانفیگ)، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. کانفیگ‌های رایگان از منابع عمومی و کانال‌های تلگرامی دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core و lyrebird) توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.balance_rounded, color: AppColors.primary, size: 19),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'هسته‌های متن‌باز و مجوزها',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0) و sing-box (GPL-3.0) استفاده می‌کنند. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(kGithubRepoUrl, 'مخزن SV VPN'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('مخزن SV VPN'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(
+                        'https://github.com/CluvexStudio/Aether/tree/v2.5.0',
+                        'Aether',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Aether'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(
+                        'https://github.com/Psiphon-Labs/psiphon-tunnel-core',
+                        'psiphon-tunnel-core',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Psiphon core'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -430,6 +504,45 @@ class _LogsTabState extends State<LogsTab> {
           return const Center(
             child: Text(
               'گزارشی نیست. هنگام اتصال OpenVPN، گزارش موتور اینجا نمایش داده میشود.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Vazirmatn',
+                fontSize: 12,
+                color: AppColors.muted,
+              ),
+            ),
+          );
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          itemCount: logs.length,
+          itemBuilder: (context, index) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: SelectableText(
+              logs[index],
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 10.5,
+                height: 1.5,
+                color: Color(0xFFCBD5E1),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildEmbeddedLogs(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.app.embedded,
+      builder: (context, _) {
+        final logs = widget.app.embedded.logs.reversed.toList();
+        if (logs.isEmpty) {
+          return const Center(
+            child: Text(
+              'گزارشی نیست. هنگام استفاده از WARP، Psiphon یا Tor داخلی، گزارش هسته اینجا نمایش داده می‌شود.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Vazirmatn',

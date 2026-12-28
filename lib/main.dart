@@ -45,6 +45,7 @@ Future<void> main() async {
   final app = AppState();
   await app.openvpn.init();
   if (initError == null) {
+    await app.embedded.init();
     await app.freeConfigs.init();
     await app.updates.init();
     // Daily refresh of public Telegram configs; it skips itself while a VPN

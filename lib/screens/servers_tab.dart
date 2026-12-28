@@ -371,6 +371,9 @@ class _ServersTabState extends State<ServersTab> {
     // Stop a running free-config probe before starting the tunnel.
     widget.app.freeConfigs.cancelForConnection();
     try {
+      if (widget.app.embedded.isActive) {
+        await widget.app.embedded.stopForOtherMode();
+      }
       if (widget.app.openvpn.isActive) {
         await widget.app.openvpn.disconnect();
       }

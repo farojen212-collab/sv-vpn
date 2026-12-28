@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 
 /// Bridge to the small Kotlin helper in MainActivity (launching installed
-/// apps / store pages, checking package visibility, app version, ABI and
-/// installing downloaded APK updates).
+/// apps / store pages, checking package visibility, app version, ABI,
+/// installing downloaded APK updates and the embedded WARP/Psiphon/Tor cores).
 class NativeBridge {
   NativeBridge._();
 
@@ -117,6 +117,48 @@ class NativeBridge {
       return 'error:${e.message ?? e.code}';
     } on MissingPluginException {
       return 'error:missing_plugin';
+    }
+  }
+
+  /// Snapshot of the embedded cores (WARP / Psiphon / Tor): availability per
+  /// kind, current phase (`idle`, `starting`, `ready`, `error`), kind, port,
+  /// progress percent, error code, and the bounded log tail.
+  static Future<Map<String, dynamic>?> embeddedStatus() async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>('embeddedStatus');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Spawns the embedded core [kind] (`warp`, `psiphon` or `tor`). Returns
+  /// the initial status map (`ok` tells whether the process started).
+  static Future<Map<String, dynamic>?> embeddedStart(String kind) async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>('embeddedStart', {
+        'kind': kind,
+      });
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'phase': 'error',
+        'error': 'error:${e.message ?? e.code}',
+      };
+    } on MissingPluginException {
+      return {'ok': false, 'phase': 'error', 'error': 'missing_plugin'};
+    }
+  }
+
+  /// Stops the embedded core and returns the final (idle) status map.
+  static Future<Map<String, dynamic>?> embeddedStop() async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>('embeddedStop');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
     }
   }
 }

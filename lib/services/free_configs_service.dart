@@ -283,9 +283,14 @@ class FreeConfigsService extends ChangeNotifier {
   FreeSyncSummary? get summary => _summary;
   String? get error => _error;
 
+  /// Set by [AppState]: true while an embedded WARP/Psiphon/Tor core is
+  /// starting, connected or stopping.
+  bool Function()? isBusy;
+
   bool get _vpnIdle =>
       _singBox.state.status == SingBoxConnectionStatus.disconnected &&
-      !openvpn.isActive;
+      !openvpn.isActive &&
+      !(isBusy?.call() ?? false);
 
   /// Loads persisted metadata and starts watching the VPN state so a due sync
   /// runs as soon as no tunnel is active.
@@ -644,15 +649,52 @@ class FreeConfigsService extends ChangeNotifier {
     return results;
   }
 
+  /// Expands the GitHub raw URLs of a source with public mirrors. In Iran
+  /// raw.githubusercontent.com and jsDelivr are often filtered, while
+  /// gh-proxy / ghproxy / Statically / raw.githack frequently get through.
+  /// Mirrors are tried right after the primary raw URL, before the jsDelivr
+  /// fallbacks that are already listed in [FreeConfigSource.urls].
+  static Iterable<String> _candidateUrls(FreeConfigSource source) sync* {
+    if (source.telegram) {
+      yield* source.urls;
+      return;
+    }
+    final rawUrls = <String>[];
+    final otherUrls = <String>[];
+    for (final url in source.urls) {
+      if (Uri.tryParse(url)?.host == 'raw.githubusercontent.com') {
+        rawUrls.add(url);
+      } else {
+        otherUrls.add(url);
+      }
+    }
+    yield* rawUrls;
+    for (final url in rawUrls) {
+      final uri = Uri.parse(url);
+      yield 'https://gh-proxy.com/$url';
+      yield 'https://ghproxy.net/$url';
+      final parts = uri.path.split('/').where((p) => p.isNotEmpty).toList();
+      if (parts.length >= 4) {
+        final owner = parts[0];
+        final repo = parts[1];
+        final branch = parts[2];
+        final file = parts.sublist(3).join('/');
+        yield 'https://cdn.statically.io/gh/$owner/$repo/$branch/$file';
+        yield 'https://raw.githack.com/$owner/$repo/$branch/$file';
+      }
+    }
+    yield* otherUrls;
+  }
+
   Future<_SourceResult> _fetchSource(FreeConfigSource source) async {
     Object? lastError;
-    for (final url in source.urls) {
+    for (final url in _candidateUrls(source)) {
       if (_cancelled) return _SourceResult(source, error: 'cancelled');
       try {
         final res = await _fetchUrl(
           url,
           maxBytes: source.maxBytes,
-          timeout: Duration(seconds: source.telegram ? 6 : 9),
+          timeout: Duration(seconds: source.telegram ? 7 : 11),
         );
         if (_cancelled) return _SourceResult(source, error: 'cancelled');
         if (res.text.trim().isEmpty) {
@@ -673,8 +715,8 @@ class FreeConfigsService extends ChangeNotifier {
     required Duration timeout,
   }) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 5)
-      ..userAgent = 'SVVPN/1.3 (Android)';
+      ..connectionTimeout = const Duration(seconds: 6)
+      ..userAgent = 'SVVPN/1.4 (Android)';
     _activeClients.add(client);
     try {
       final request = await client.getUrl(Uri.parse(url)).timeout(timeout);

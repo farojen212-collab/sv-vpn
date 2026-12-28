@@ -25,9 +25,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EmbeddedCores.attach(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "embeddedStatus" -> result.success(EmbeddedCores.status())
+                    "embeddedStart" -> {
+                        val kind = call.argument<String>("kind") ?: ""
+                        EmbeddedCores.start(kind) { map -> result.success(map) }
+                    }
+                    "embeddedStop" -> EmbeddedCores.stop { map -> result.success(map) }
                     "isInstalled" -> {
                         val pkg = call.argument<String>("package") ?: ""
                         result.success(isPackageInstalled(pkg))

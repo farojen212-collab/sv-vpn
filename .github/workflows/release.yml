@@ -92,6 +92,12 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub
 
+      - name: Cache Aether cores
+        uses: actions/cache@v4
+        with:
+          path: android/build/aether-cache
+          key: aether-${{ runner.os }}-v2.5.0
+
       - name: Build split release APKs
         run: flutter build apk --release --split-per-abi --no-pub
 

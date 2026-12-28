@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sing_box/sing_box.dart';
 
 import '../app_state.dart';
+import '../services/embedded_cores_service.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -30,6 +31,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   Timer? _ticker;
   StreamSubscription<SingBoxConnectionStatus>? _statusSub;
   late final Stream<SingBoxConnectionState> _stateStream;
+  late final Listenable _listenable;
   int _loadSeq = 0;
   int _lastRevision = -1;
   int _lastTab = -1;
@@ -39,6 +41,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.app.addListener(_onAppChanged);
+    _listenable = Listenable.merge([widget.app, widget.app.embedded]);
     // Create the stream once: watchConnectionState() returns a fresh stream on
     // every call, and calling it from build() would resubscribe on each rebuild.
     _stateStream = _singBox.watchConnectionState();
@@ -96,6 +99,12 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
   Future<void> _toggle(SingBoxConnectionStatus status) async {
     if (_busy) return;
+    final embedded = widget.app.embedded;
+    // While an embedded core is starting/stopping, the hero button cancels.
+    if (embedded.isActive && !embedded.isConnected) {
+      await embedded.disconnect();
+      return;
+    }
     setState(() {
       _busy = true;
       _toggleError = null;
@@ -103,7 +112,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     });
     try {
       if (status.isActive) {
-        await _singBox.disconnect();
+        if (embedded.isActive) {
+          await embedded.disconnect();
+        } else {
+          await _singBox.disconnect();
+        }
       } else {
         final active = await _singBox.getActiveServerConfig();
         if (active == null) {
@@ -112,6 +125,9 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             widget.app.goTab(1);
           }
           return;
+        }
+        if (embedded.isActive) {
+          await embedded.stopForOtherMode();
         }
         if (widget.app.openvpn.isActive) {
           await widget.app.openvpn.disconnect();
@@ -159,7 +175,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return PageBackground(
       child: AnimatedBuilder(
-        animation: widget.app,
+        animation: _listenable,
         builder: (context, _) {
           return StreamBuilder<SingBoxConnectionState>(
             stream: _stateStream,
@@ -167,11 +183,14 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             builder: (context, snapshot) {
               final state = snapshot.data ?? SingBoxConnectionState.initial;
               final status = state.status;
+              final embedded = widget.app.embedded;
               final connected = status == SingBoxConnectionStatus.connected;
               final transitioning =
                   status == SingBoxConnectionStatus.connecting ||
                   status == SingBoxConnectionStatus.disconnecting;
               final errorText = _toggleError ?? state.error;
+              final embeddedError =
+                  embedded.phase == EmbeddedPhase.error ? embedded.error : null;
 
               return ListView(
                 padding: EdgeInsets.fromLTRB(
@@ -192,13 +211,22 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                   _HeroCard(
                     status: status,
                     active: _active,
-                    busy: _busy || transitioning,
+                    busy: _busy ||
+                        transitioning ||
+                        embedded.isConnecting ||
+                        embedded.isStopping,
                     duration: state.duration,
                     onToggle: () => _toggle(status),
+                    embedded: embedded,
                   ),
                   if (errorText != null && errorText.trim().isNotEmpty) ...[
                     const SizedBox(height: 12),
                     _ErrorBanner(message: friendlyError(errorText)),
+                  ],
+                  if (embeddedError != null &&
+                      embeddedError.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _ErrorBanner(message: embeddedError),
                   ],
                   if (widget.app.openvpn.isActive) ...[
                     const SizedBox(height: 12),
@@ -237,7 +265,15 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   }
 
   Widget _buildHeader(BuildContext context, SingBoxConnectionStatus status) {
-    final (label, color) = switch (status) {
+    final embedded = widget.app.embedded;
+    final effectiveStatus = embedded.isConnecting &&
+            status == SingBoxConnectionStatus.disconnected
+        ? SingBoxConnectionStatus.connecting
+        : embedded.isStopping &&
+                status == SingBoxConnectionStatus.disconnected
+            ? SingBoxConnectionStatus.disconnecting
+            : status;
+    final (label, color) = switch (effectiveStatus) {
       SingBoxConnectionStatus.connected => ('متصل', AppColors.primary),
       SingBoxConnectionStatus.connecting => ('در حال اتصال', AppColors.warning),
       SingBoxConnectionStatus.disconnecting => ('در حال قطع', AppColors.warning),
@@ -474,6 +510,7 @@ class _HeroCard extends StatelessWidget {
     required this.busy,
     required this.duration,
     required this.onToggle,
+    required this.embedded,
   });
 
   final SingBoxConnectionStatus status;
@@ -481,14 +518,25 @@ class _HeroCard extends StatelessWidget {
   final bool busy;
   final Duration duration;
   final VoidCallback onToggle;
+  final EmbeddedCoresService embedded;
 
   @override
   Widget build(BuildContext context) {
+    final embeddedKind = embedded.connectedKind;
+    final embeddedStarting = embedded.isConnecting;
+    final embeddedStopping = embedded.isStopping;
+    final embeddedErrorKind =
+        embedded.phase == EmbeddedPhase.error ? embedded.kind : null;
     final connected = status == SingBoxConnectionStatus.connected;
-    final connecting = status == SingBoxConnectionStatus.connecting;
-    final disconnecting = status == SingBoxConnectionStatus.disconnecting;
+    final connecting =
+        status == SingBoxConnectionStatus.connecting || embeddedStarting;
+    final disconnecting =
+        status == SingBoxConnectionStatus.disconnecting || embeddedStopping;
 
     final title = switch (status) {
+      _ when embeddedStarting =>
+        'در حال آماده‌سازی ${embedded.kind?.shortName ?? 'هستهٔ داخلی'}…',
+      _ when embeddedStopping => 'در حال قطع اتصال…',
       SingBoxConnectionStatus.connected => 'اتصال برقرار است',
       SingBoxConnectionStatus.connecting => 'در حال اتصال…',
       SingBoxConnectionStatus.disconnecting => 'در حال قطع اتصال…',
@@ -496,6 +544,11 @@ class _HeroCard extends StatelessWidget {
     };
 
     final hint = switch (status) {
+      _ when embeddedStarting =>
+        embedded.progressText ?? 'لطفاً صبر کن؛ ممکن است چند دقیقه طول بکشد',
+      _ when embeddedStopping => 'در حال توقف هستهٔ داخلی…',
+      _ when connected && embeddedKind != null =>
+        'برای قطع اتصال بزن',
       SingBoxConnectionStatus.connected => 'برای قطع اتصال بزن',
       SingBoxConnectionStatus.connecting => 'لطفاً چند لحظه صبر کن',
       SingBoxConnectionStatus.disconnecting => 'در حال بستن تونل',
@@ -539,7 +592,11 @@ class _HeroCard extends StatelessWidget {
       child: Column(
         children: [
           GestureDetector(
-            onTap: busy ? null : onToggle,
+            // Embedded startup can take minutes (Tor), so keep the hero button
+            // tappable while it is starting/stopping to allow cancelling.
+            onTap: (busy && !embeddedStarting && !embeddedStopping)
+                ? null
+                : onToggle,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 280),
               curve: Curves.easeOut,
@@ -608,7 +665,45 @@ class _HeroCard extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),
-          if (active != null)
+          if (embeddedKind != null)
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                const InfoBadge(
+                  label: 'داخلی و رایگان',
+                  icon: Icons.public_rounded,
+                  color: AppColors.primary,
+                ),
+                InfoBadge(
+                  label: embeddedKind.shortName,
+                  icon: Icons.lan_outlined,
+                  color: AppColors.cyan,
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: Text(
+                    embeddedKind.homeName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Vazirmatn',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else if (embeddedStarting)
+            Text(
+              embeddedKind?.homeName ??
+                  'هستهٔ داخلی ${embedded.kind?.shortName ?? ''}',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else if (active != null)
             Wrap(
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -635,12 +730,31 @@ class _HeroCard extends StatelessWidget {
                 ),
               ],
             )
+          else if (embeddedErrorKind != null)
+            Text(
+              'آخرین تلاش: ${embeddedErrorKind.homeName}',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
           else
             Text(
               'سروری انتخاب نشده',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-          if (connected || connecting) ...[
+          if (embeddedStarting) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: embedded.progress == null
+                    ? null
+                    : (embedded.progress! / 100).clamp(0.0, 1.0),
+                minHeight: 5,
+                backgroundColor: AppColors.border,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+          if (connected || (connecting && !embeddedStarting)) ...[
             const SizedBox(height: 10),
             Text(
               formatDuration(duration),
@@ -976,8 +1090,13 @@ class _QuickActions extends StatelessWidget {
           child: _QuickAction(
             icon: Icons.public_rounded,
             color: AppColors.primary,
-            title: 'تور و اپها',
-            subtitle: 'Orbot و رسمی',
+            title: 'سرویس‌های داخلی',
+            subtitle: app.embedded.isConnected
+                ? 'فعال'
+                : app.embedded.isConnecting || app.embedded.isStopping
+                    ? 'در حال آماده‌سازی'
+                    : 'WARP، Psiphon، Tor',
+            highlight: app.embedded.isActive,
             onTap: () => app.goTab(3),
           ),
         ),
@@ -1060,7 +1179,7 @@ class _NoticeCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگهای رایگان از منابع عمومی و کانالهای تلگرامی دریافت و با تست واقعی فیلتر میشوند؛ میتوانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از Orbot (تور) و اپهای رسمی استفاده کنی.',
+              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگهای رایگان از منابع عمومی و کانالهای تلگرامی دریافت و با تست واقعی فیلتر میشوند؛ میتوانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از سرویس‌های داخلی رایگان WARP، Psiphon و Tor (بدون حساب) در تب «سرویس‌ها» استفاده کنی.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.7),
             ),
           ),

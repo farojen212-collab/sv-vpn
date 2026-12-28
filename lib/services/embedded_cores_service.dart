@@ -1,0 +1,702 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:sing_box/sing_box.dart';
+
+import 'free_configs_service.dart';
+import 'native_bridge.dart';
+import 'openvpn_controller.dart';
+
+/// Built-in free cores: Aether (Cloudflare WARP), Psiphon and Tor (Arti).
+enum EmbeddedCoreKind { warp, psiphon, tor }
+
+EmbeddedCoreKind? embeddedKindFromId(String? id) {
+  for (final kind in EmbeddedCoreKind.values) {
+    if (kind.id == id) return kind;
+  }
+  return null;
+}
+
+extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
+  String get id => switch (this) {
+        EmbeddedCoreKind.warp => 'warp',
+        EmbeddedCoreKind.psiphon => 'psiphon',
+        EmbeddedCoreKind.tor => 'tor',
+      };
+
+  String get shortName => switch (this) {
+        EmbeddedCoreKind.warp => 'WARP',
+        EmbeddedCoreKind.psiphon => 'Psiphon',
+        EmbeddedCoreKind.tor => 'Tor',
+      };
+
+  String get title => switch (this) {
+        EmbeddedCoreKind.warp => 'WARP (کلودفلر)',
+        EmbeddedCoreKind.psiphon => 'Psiphon (سایفون)',
+        EmbeddedCoreKind.tor => 'Tor (تور)',
+      };
+
+  String get homeName => switch (this) {
+        EmbeddedCoreKind.warp => 'WARP داخلی',
+        EmbeddedCoreKind.psiphon => 'Psiphon داخلی',
+        EmbeddedCoreKind.tor => 'Tor داخلی',
+      };
+
+  String get description => switch (this) {
+        EmbeddedCoreKind.warp =>
+          'تونل رایگان Cloudflare WARP با MASQUE/HTTP3؛ بدون حساب و بدون کانفیگ. اگر مسیر فعلی فیلتر باشد، خودش گیتوی مناسب را پیدا می‌کند.',
+        EmbeddedCoreKind.psiphon =>
+          'شبکهٔ رایگان Psiphon با هستهٔ رسمی psiphon-tunnel-core؛ بدون حساب و بدون کانفیگ، با انتخاب هوشمند سرور.',
+        EmbeddedCoreKind.tor =>
+          'شبکهٔ Tor با هستهٔ Arti و پل‌های obfs4/snowflake؛ رایگان و بدون حساب. راه‌اندازی تور ممکن است چند دقیقه طول بکشد.',
+      };
+
+  String get waitingMessage => switch (this) {
+        EmbeddedCoreKind.warp =>
+          'در حال جست‌وجوی گیتوی WARP و برقراری تونل…',
+        EmbeddedCoreKind.psiphon => 'در حال اتصال به شبکهٔ Psiphon…',
+        EmbeddedCoreKind.tor => 'در حال راه‌اندازی Tor و دریافت پل…',
+      };
+}
+
+/// Service-level phase. [EmbeddedPhase.error] keeps the failed kind and logs
+/// so the card that started it can show what went wrong.
+enum EmbeddedPhase { idle, starting, connected, stopping, error }
+
+/// Runs the embedded cores through the Kotlin bridge, waits for their loopback
+/// SOCKS5 port to answer, then connects sing-box to it so the whole device is
+/// tunnelled through that core.
+///
+/// The app's own package is excluded from the TUN for these connections so the
+/// core's outbound sockets (and its helper processes) do not loop back into
+/// sing-box.
+class EmbeddedCoresService extends ChangeNotifier {
+  EmbeddedCoresService({
+    required this.openvpn,
+    required this.freeConfigs,
+    required this.onServersChanged,
+  });
+
+  static const String ownPackage = 'com.takwan.takvpn';
+  static const String _outboundTag = 'svvpn-embedded';
+
+  final OpenVpnController openvpn;
+  final FreeConfigsService freeConfigs;
+  final VoidCallback onServersChanged;
+  final SingBox _singBox = SingBox.instance;
+
+  EmbeddedPhase _phase = EmbeddedPhase.idle;
+  EmbeddedCoreKind? _kind;
+  int? _port;
+  int? _progress;
+  List<String> _logs = const [];
+  String? _error;
+  final Map<EmbeddedCoreKind, bool> _available = {
+    for (final kind in EmbeddedCoreKind.values) kind: false,
+  };
+  bool _loaded = false;
+  bool _cpuSupported = true;
+  String _abi = '';
+  int _opSeq = 0;
+  StreamSubscription<SingBoxConnectionState>? _stateSub;
+  Future<void>? _stopping;
+  Future<void>? _disconnecting;
+  Timer? _healthTimer;
+  bool _healthBusy = false;
+  bool _disposed = false;
+
+  bool get loaded => _loaded;
+  bool get cpuSupported => _cpuSupported;
+  String get abi => _abi;
+  EmbeddedPhase get phase => _phase;
+  EmbeddedCoreKind? get kind => _kind;
+  EmbeddedCoreKind? get connectedKind =>
+      _phase == EmbeddedPhase.connected ? _kind : null;
+  int? get port => _port;
+  int? get progress => _progress;
+  String? get error => _error;
+  List<String> get logs => _logs;
+  String? get lastLogLine => _logs.isEmpty ? null : _logs.last;
+
+  bool get isConnecting => _phase == EmbeddedPhase.starting;
+  bool get isConnected => _phase == EmbeddedPhase.connected;
+  bool get isStopping => _phase == EmbeddedPhase.stopping;
+  bool get isActive =>
+      _phase == EmbeddedPhase.starting ||
+      _phase == EmbeddedPhase.connected ||
+      _phase == EmbeddedPhase.stopping;
+
+  bool isAvailable(EmbeddedCoreKind kind) => _available[kind] ?? false;
+  bool isKindConnected(EmbeddedCoreKind kind) =>
+      _phase == EmbeddedPhase.connected && _kind == kind;
+  bool isKindStarting(EmbeddedCoreKind kind) =>
+      _phase == EmbeddedPhase.starting && _kind == kind;
+  bool isKindStopping(EmbeddedCoreKind kind) =>
+      _phase == EmbeddedPhase.stopping && _kind == kind;
+  bool isKindError(EmbeddedCoreKind kind) =>
+      _phase == EmbeddedPhase.error && _kind == kind;
+
+  /// Short Persian status line while the current core is connecting.
+  String? get progressText {
+    if (_phase != EmbeddedPhase.starting || _kind == null) return null;
+    final p = _progress;
+    return p == null
+        ? _kind!.waitingMessage
+        : '${_kind!.waitingMessage} ($p٪)';
+  }
+
+  /// Loads availability from the native side and adopts a still-running
+  /// embedded session if the app UI/engine was recreated while connected.
+  Future<void> init() async {
+    try {
+      final st = await NativeBridge.embeddedStatus();
+      if (st != null) {
+        _applyNativeStatus(st);
+        final nativePhase = st['phase'] as String? ?? 'idle';
+        final kind = embeddedKindFromId(st['kind'] as String?);
+        if (nativePhase == 'ready' && kind != null) {
+          var ours = false;
+          if (_singBox.status.isActive) {
+            try {
+              final last = await _singBox.getLastConfig();
+              ours = last != null && last.contains(_outboundTag);
+            } catch (_) {}
+          }
+          if (ours) {
+            _kind = kind;
+            _phase = EmbeddedPhase.connected;
+            _port = (st['port'] as num?)?.toInt();
+            _logs = _parseLogs(st['logs']);
+            _singBox.reloadOnRulesChange = false;
+            _startHealthWatch();
+          } else {
+            await NativeBridge.embeddedStop();
+            _reset();
+          }
+        } else if (nativePhase != 'idle') {
+          // A previous engine left the native core half-started or failed.
+          await NativeBridge.embeddedStop();
+          _reset();
+        } else {
+          // No tracked session in this engine; remove any orphaned helper left
+          // behind if the Android process was killed during an earlier session.
+          try {
+            await NativeBridge.embeddedStop();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    _stateSub = _singBox.watchConnectionState().listen(_onSingBoxState);
+    _loaded = true;
+    _notify();
+  }
+
+  void _onSingBoxState(SingBoxConnectionState state) {
+    if (_phase == EmbeddedPhase.connected &&
+        state.status == SingBoxConnectionStatus.disconnected) {
+      // The VPN was stopped outside the embedded controls (notification stop,
+      // system revoke, ...); release the child process as well.
+      unawaited(stopIfNeeded());
+    }
+  }
+
+  Future<void> toggle(EmbeddedCoreKind kind) async {
+    if (isKindConnected(kind) || isKindStarting(kind)) {
+      await disconnect();
+    } else if (_phase == EmbeddedPhase.error && _kind == kind) {
+      await connect(kind);
+    } else if (_phase != EmbeddedPhase.stopping &&
+        _phase != EmbeddedPhase.starting) {
+      await connect(kind);
+    }
+  }
+
+  Future<void> connect(EmbeddedCoreKind kind) async {
+    if (_phase == EmbeddedPhase.starting || _phase == EmbeddedPhase.stopping) {
+      return;
+    }
+    if (!_loaded) {
+      // Make sure availability is known before refusing a core.
+      try {
+        final st = await NativeBridge.embeddedStatus();
+        if (st != null) _applyNativeStatus(st);
+        _loaded = true;
+      } catch (_) {}
+    }
+    if (!isAvailable(kind)) {
+      _kind = kind;
+      _phase = EmbeddedPhase.error;
+      _port = null;
+      _progress = null;
+      _error = _unavailableMessage(kind);
+      _logs = const [];
+      _notify();
+      onServersChanged();
+      return;
+    }
+
+    final seq = ++_opSeq;
+    _stopping = null;
+    _kind = kind;
+    _phase = EmbeddedPhase.starting;
+    _port = null;
+    _progress = null;
+    _error = null;
+    _logs = const [];
+    _notify();
+    onServersChanged();
+
+    try {
+      // Only one VPN can be active on Android: stop OpenVPN and any sing-box
+      // tunnel before starting a new core.
+      if (openvpn.isActive) {
+        try {
+          await openvpn.disconnect();
+        } catch (_) {}
+      }
+      if (_singBox.status.isActive) {
+        try {
+          await _singBox.disconnect();
+        } catch (_) {}
+      }
+      if (seq != _opSeq) return;
+      freeConfigs.cancelForConnection();
+      await NativeBridge.embeddedStop();
+      if (seq != _opSeq) return;
+
+      final started = await NativeBridge.embeddedStart(kind.id);
+      if (seq != _opSeq) return;
+      if (started == null || started['ok'] != true) {
+        _applyNativeStatus(started ?? const {});
+        _phase = EmbeddedPhase.error;
+        _progress = null;
+        _error = _friendlyNativeError(
+          (started?['error'] as String?) ?? 'start_failed',
+        );
+        _logs = _parseLogs(started?['logs']);
+        _notify();
+        onServersChanged();
+        return;
+      }
+      _applyNativeStatus(started);
+      _logs = _parseLogs(started['logs']);
+      _notify();
+
+      final readyPort = await _waitReady(kind, seq);
+      if (readyPort == null || seq != _opSeq) return;
+      _port = readyPort;
+
+      try {
+        await _singBox.requestNotificationPermission();
+      } catch (_) {}
+      if (seq != _opSeq) return;
+
+      final stored = await _singBox.getRoutingRules();
+      if (seq != _opSeq) return;
+      final outbound = jsonEncode({
+        'type': 'socks',
+        'tag': _outboundTag,
+        'server': '127.0.0.1',
+        'server_port': readyPort,
+        'version': '5',
+      });
+      // Keep the temporary own-package bypass intact: the stored rules do not
+      // contain it, so prevent sing-box from re-applying them while this core
+      // owns the tunnel.
+      _singBox.reloadOnRulesChange = false;
+      try {
+        await _singBox.connect(outbound, rules: _rulesWithOwnBypass(stored));
+      } on SingBoxPermissionException {
+        if (seq != _opSeq) return;
+        await _fail('permission_denied', seq);
+        return;
+      } on SingBoxCancelledException {
+        if (seq == _opSeq) {
+          await _fail('cancelled', seq);
+        }
+        return;
+      } on SingBoxException catch (e) {
+        if (seq != _opSeq) return;
+        await _fail(e.message, seq, raw: true);
+        return;
+      } catch (e) {
+        if (seq != _opSeq) return;
+        await _fail(e.toString(), seq, raw: true);
+        return;
+      }
+      if (seq != _opSeq) {
+        // Another mode took over while sing-box was starting; never leave a
+        // stale tunnel pointing at an embedded core that has been stopped.
+        await _disconnectIfOurs();
+        return;
+      }
+      _phase = EmbeddedPhase.connected;
+      _progress = null;
+      _error = null;
+      _startHealthWatch();
+      _notify();
+      onServersChanged();
+    } catch (e) {
+      if (seq != _opSeq) return;
+      await _fail(e.toString(), seq, raw: true);
+    }
+  }
+
+  Future<int?> _waitReady(EmbeddedCoreKind kind, int seq) async {
+    final timeout = kind == EmbeddedCoreKind.psiphon
+        ? const Duration(seconds: 200)
+        : const Duration(seconds: 320);
+    final deadline = DateTime.now().add(timeout);
+    while (seq == _opSeq && _phase == EmbeddedPhase.starting) {
+      if (DateTime.now().isAfter(deadline)) {
+        await _fail('timeout', seq);
+        return null;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (seq != _opSeq || _phase != EmbeddedPhase.starting) return null;
+      final st = await NativeBridge.embeddedStatus();
+      if (seq != _opSeq || st == null) continue;
+      _applyNativeStatus(st);
+      _logs = _parseLogs(st['logs']);
+      final nativePhase = st['phase'] as String? ?? 'idle';
+      final nativeKind = embeddedKindFromId(st['kind'] as String?);
+      if (nativeKind != null && nativeKind != kind) continue;
+      if (nativePhase == 'ready') {
+        final p = (st['port'] as num?)?.toInt();
+        if (p != null && p > 0) {
+          _port = p;
+          _progress = null;
+          _notify();
+          return p;
+        }
+      } else if (nativePhase == 'error') {
+        final code = (st['error'] as String?) ?? 'core_exited';
+        _error = _friendlyNativeError(code);
+        _phase = EmbeddedPhase.error;
+        _progress = null;
+        await NativeBridge.embeddedStop();
+        if (seq == _opSeq) {
+          _notify();
+          onServersChanged();
+        }
+        return null;
+      } else if (nativePhase == 'idle') {
+        await _fail('stopped', seq);
+        return null;
+      }
+      _notify();
+    }
+    return null;
+  }
+
+  Future<void> _fail(String message, int seq, {bool raw = false}) async {
+    if (seq != _opSeq) return;
+    _stopHealthWatch();
+    _singBox.reloadOnRulesChange = true;
+    _error = raw ? _friendlyRaw(message) : _friendlyNativeError(message);
+    _phase = EmbeddedPhase.error;
+    _progress = null;
+    _notify();
+    onServersChanged();
+    try {
+      if (_singBox.status.isActive) {
+        await _singBox.disconnect();
+      }
+    } catch (_) {}
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+    if (seq == _opSeq) _notify();
+  }
+
+  Future<void> _disconnectIfOurs() async {
+    try {
+      if (!_singBox.status.isActive) return;
+      final last = await _singBox.getLastConfig();
+      if (last != null && last.contains(_outboundTag)) {
+        await _singBox.disconnect();
+      }
+    } catch (_) {}
+  }
+
+  void _startHealthWatch() {
+    _healthTimer?.cancel();
+    _healthTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      unawaited(_pollHealth());
+    });
+  }
+
+  void _stopHealthWatch() {
+    _healthTimer?.cancel();
+    _healthTimer = null;
+    _healthBusy = false;
+  }
+
+  /// Detects a child core that exited after the connection was established
+  /// (crash, OOM kill, ...) and tears down the now-dead sing-box tunnel.
+  Future<void> _pollHealth() async {
+    if (_healthBusy || _phase != EmbeddedPhase.connected) return;
+    final seq = _opSeq;
+    _healthBusy = true;
+    try {
+      final st = await NativeBridge.embeddedStatus();
+      if (seq != _opSeq || _phase != EmbeddedPhase.connected || st == null) {
+        return;
+      }
+      final nativePhase = st['phase'] as String? ?? 'idle';
+      final nativeKind = embeddedKindFromId(st['kind'] as String?);
+      final logs = _parseLogs(st['logs']);
+      if (!listEquals(logs, _logs)) {
+        _logs = logs;
+        _notify();
+      }
+      if (nativePhase == 'ready' && nativeKind == _kind) return;
+      _stopHealthWatch();
+      if (nativePhase == 'error') {
+        await _fail((st['error'] as String?) ?? 'core_exited', seq);
+      } else {
+        await _fail('core_exited', seq);
+      }
+    } catch (_) {
+      // Transient bridge failure; the next tick retries.
+    } finally {
+      _healthBusy = false;
+    }
+  }
+
+  /// Stops the embedded connection (disconnecting sing-box as well).
+  Future<void> disconnect() {
+    final existing = _disconnecting;
+    if (existing != null) return existing;
+    final future = _doDisconnect();
+    _disconnecting = future;
+    future.whenComplete(() {
+      if (identical(_disconnecting, future)) _disconnecting = null;
+    });
+    return future;
+  }
+
+  Future<void> _doDisconnect() async {
+    ++_opSeq;
+    final hadEmbedded = _kind != null || _phase != EmbeddedPhase.idle;
+    if (hadEmbedded) {
+      _phase = EmbeddedPhase.stopping;
+      _error = null;
+      _notify();
+      onServersChanged();
+    }
+    try {
+      await _singBox.disconnect();
+    } catch (_) {}
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+    _reset();
+    _notify();
+    onServersChanged();
+  }
+
+  /// Stops a running/starting embedded core without touching sing-box. Used
+  /// by the sing-box state listener after an external VPN stop.
+  Future<void> stopIfNeeded() {
+    if (_phase == EmbeddedPhase.idle && _kind == null) {
+      return Future<void>.value();
+    }
+    final existing = _stopping;
+    if (existing != null) return existing;
+    final future = _doStopIfNeeded();
+    _stopping = future;
+    future.whenComplete(() {
+      if (identical(_stopping, future)) _stopping = null;
+    });
+    return future;
+  }
+
+  Future<void> _doStopIfNeeded() async {
+    ++_opSeq;
+    final had = _kind != null || _phase != EmbeddedPhase.idle;
+    if (had) {
+      _phase = EmbeddedPhase.stopping;
+      _notify();
+    }
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+    _reset();
+    _notify();
+    if (had) onServersChanged();
+  }
+
+  /// Stops any embedded core before another engine (sing-box server, OpenVPN)
+  /// is started. Disconnects sing-box first when the embedded core owned it.
+  Future<void> stopForOtherMode() async {
+    ++_opSeq;
+    final ownedSingBox = _phase == EmbeddedPhase.connected ||
+        _phase == EmbeddedPhase.starting;
+    final had = _kind != null || _phase != EmbeddedPhase.idle;
+    if (had) {
+      _phase = EmbeddedPhase.stopping;
+      _notify();
+    }
+    if (ownedSingBox) {
+      try {
+        await _singBox.disconnect();
+      } catch (_) {}
+    }
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+    _reset();
+    if (had) {
+      _notify();
+      onServersChanged();
+    }
+  }
+
+  /// Dismisses an error card without starting anything new.
+  Future<void> dismissError() async {
+    if (_phase != EmbeddedPhase.error) return;
+    ++_opSeq;
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+    _reset();
+    _notify();
+    onServersChanged();
+  }
+
+  /// Re-reads the native log tail (e.g. when opening the Services/Logs tabs).
+  /// Keeps the last logs of a failed attempt so the error dialog stays useful.
+  Future<void> refreshLogs() async {
+    try {
+      final st = await NativeBridge.embeddedStatus();
+      if (st != null) {
+        _applyNativeStatus(st);
+        final nativeLogs = _parseLogs(st['logs']);
+        if (nativeLogs.isNotEmpty || _phase != EmbeddedPhase.error) {
+          _logs = nativeLogs;
+        }
+        _notify();
+      }
+    } catch (_) {}
+  }
+
+  /// Makes sure the app's own UID is excluded from sing-box's TUN so the
+  /// embedded core's loopback connection and its child processes never loop
+  /// back through the VPN.
+  SingBoxRoutingRules _rulesWithOwnBypass(SingBoxRoutingRules stored) {
+    if (stored.proxyApps.isNotEmpty) {
+      final filtered =
+          stored.proxyApps.where((p) => p != ownPackage).toList();
+      if (filtered.isNotEmpty) {
+        return stored.copyWith(proxyApps: filtered);
+      }
+    }
+    final bypass = [
+      ...stored.bypassApps.where((p) => p != ownPackage),
+      ownPackage,
+    ];
+    return stored.copyWith(proxyApps: const [], bypassApps: bypass);
+  }
+
+  void _applyNativeStatus(Map<String, dynamic> st) {
+    final avail = st['available'];
+    if (avail is Map) {
+      for (final kind in EmbeddedCoreKind.values) {
+        _available[kind] = avail[kind.id] == true;
+      }
+    }
+    if (st['abi'] is String) _abi = st['abi'] as String;
+    if (st['cpuSupported'] is bool) {
+      _cpuSupported = st['cpuSupported'] as bool;
+    }
+    if (st['progress'] is num) {
+      _progress = (st['progress'] as num).toInt();
+    } else if (st['progress'] == null && _phase != EmbeddedPhase.starting) {
+      _progress = null;
+    }
+  }
+
+  List<String> _parseLogs(Object? raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<String>()
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  String _unavailableMessage(EmbeddedCoreKind kind) {
+    if (!_cpuSupported) {
+      return 'پردازندهٔ این دستگاه از هستهٔ داخلی پشتیبانی نمی‌کند (فقط arm64-v8a، armeabi-v7a و x86_64).';
+    }
+    return 'هستهٔ ${kind.shortName} در این نسخه از برنامه پیدا نشد. برنامه را دوباره نصب کن.';
+  }
+
+  String _friendlyNativeError(String code) {
+    final c = code.trim();
+    if (c == 'cpu_unsupported') {
+      return 'پردازندهٔ این دستگاه از هستهٔ داخلی پشتیبانی نمی‌کند (فقط arm64-v8a، armeabi-v7a و x86_64).';
+    }
+    if (c == 'missing_core' ||
+        c == 'missing_psiphon' ||
+        c == 'missing_lyrebird') {
+      return 'هستهٔ داخلی در این نسخه از برنامه پیدا نشد. برنامه را دوباره نصب کن.';
+    }
+    if (c == 'timeout') {
+      return 'زمان اتصال تمام شد. شبکه یا فیلترینگ را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'permission_denied') {
+      return 'اجازهٔ VPN داده نشد. برای اتصال باید پنجرهٔ اجازهٔ اندروید را تأیید کنی.';
+    }
+    if (c == 'stopped' || c == 'cancelled' || c == 'superseded') {
+      return 'اتصال لغو شد.';
+    }
+    if (c.startsWith('core_exited')) {
+      return 'هستهٔ داخلی متوقف شد. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'spawn_failed') {
+      return 'اجرای هستهٔ داخلی ممکن نشد (اجرای فایل اجرایی توسط سیستم مسدود شد).';
+    }
+    if (c == 'unknown_kind') {
+      return 'سرویس داخلی انتخاب‌شده شناخته نشد.';
+    }
+    if (c == 'not_attached' || c == 'missing_plugin') {
+      return 'پل بومی برنامه در دسترس نیست.';
+    }
+    if (c.startsWith('start_failed') || c.startsWith('error:')) {
+      return 'شروع هستهٔ داخلی با خطا روبه‌رو شد.';
+    }
+    return _friendlyRaw(c.isEmpty ? 'اتصال ناموفق بود.' : c);
+  }
+
+  String _friendlyRaw(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return 'اتصال ناموفق بود.';
+    return text.length > 260 ? '${text.substring(0, 260)}…' : text;
+  }
+
+  void _reset() {
+    _stopHealthWatch();
+    _singBox.reloadOnRulesChange = true;
+    _phase = EmbeddedPhase.idle;
+    _kind = null;
+    _port = null;
+    _progress = null;
+    _error = null;
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _stopHealthWatch();
+    _singBox.reloadOnRulesChange = true;
+    _stateSub?.cancel();
+    super.dispose();
+  }
+}
