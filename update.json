@@ -1,16 +1,16 @@
 {
-  "versionCode": 1000,
-  "versionName": "1.3.0",
-  "publishedAt": "2026-12-26T16:40:08Z",
-  "changelog": "تغییر نام برنامه به «SV VPN»، آیکون جدید با طراحی سپر و مونوگرام SV، رفع محاسبهٔ versionCode برای آپدیت درون‌برنامه‌ای روی نسخه‌های نصب‌شده، و هماهنگی کامل لینک‌های آپدیت با مخزن جدید.",
+  "versionCode": 1001,
+  "versionName": "1.4.0",
+  "publishedAt": "2026-12-28T09:25:46Z",
+  "changelog": "افزودن سرویس‌های داخلی رایگان WARP (کلودفلر)، Psiphon و Tor (Arti) داخل خود برنامه بدون نیاز به حساب کاربری یا کانفیگ، با نمایش پیشرفت و گزارش زندهٔ هسته‌ها؛ پشتیبانی از آینه‌های جدید GitHub برای دریافت پایدارتر کانفیگ‌های رایگان V2Ray؛ افزودن گزارش هسته‌های داخلی و بخش مجوزهای متن‌باز.",
   "apkUrls": {
-    "arm64-v8a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.3.0/app-arm64-v8a-release.apk",
-    "armeabi-v7a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.3.0/app-armeabi-v7a-release.apk",
-    "x86_64": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.3.0/app-x86_64-release.apk"
+    "arm64-v8a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.0/app-arm64-v8a-release.apk",
+    "armeabi-v7a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.0/app-armeabi-v7a-release.apk",
+    "x86_64": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.0/app-x86_64-release.apk"
   },
   "sha256": {
-    "arm64-v8a": "1a433f2f02c4f83fdb91b9fb9bfba5ea04cf958eb80391b42da8b49617142dda",
-    "armeabi-v7a": "3d896a81c8c81c2105e2594b788e0d3eccb1b6a99cf3781f3a70cf034fec9a1d",
-    "x86_64": "d4f2fc50c4ada284f355a69760a1c85c6cbdc540b4f8f98b2a989aadc2375774"
+    "arm64-v8a": "8fecc29ba887af429e88b66a9610abe4e70d855752f73298457f64e1c0bc66fe",
+    "armeabi-v7a": "bba7eacda4bfb93e70c70efa2acd213c88ee7fa670946693744fbd44b8c285d3",
+    "x86_64": "0df377c4567590cad3120258887ea05a25a734a4e1625c8deb61ec2f6a749acf"
   }
 }
