@@ -1,16 +1,8 @@
 {
-  "versionCode": 1002,
-  "versionName": "1.4.1",
-  "publishedAt": "2026-12-28T11:48:22Z",
-  "changelog": "افزودن مدیریت کانال‌های عمومی تلگرام داخل برنامه (افزودن و حذف آیدی کانال‌ها و دریافت خودکار کانفیگ‌ها همراه با آینهٔ RSS) و قابلیت اشتراک‌گذاری پست‌های تلگرام به SV VPN برای افزودن کانفیگ‌ها و لینک‌های اشتراک حتی از کانال‌های خصوصی و بدون ورود به حساب تلگرام.",
-  "apkUrls": {
-    "arm64-v8a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.1/app-arm64-v8a-release.apk",
-    "armeabi-v7a": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.1/app-armeabi-v7a-release.apk",
-    "x86_64": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.4.1/app-x86_64-release.apk"
-  },
-  "sha256": {
-    "arm64-v8a": "5f5cc0c798b9ec6063df80bb066549c0aedc7731595d5e61516df471b132c68e",
-    "armeabi-v7a": "52b8308a9da70f17d4787e1f16c5e95c3dc26a5e3e00c35e26a07799738ebcbf",
-    "x86_64": "d41c0ff96c2f20fb2c8638a32ad81e9af17661f957518cfdb68c3a1f4acfe766"
-  }
+  "versionCode": 6003,
+  "versionName": "1.5.0",
+  "publishedAt": "2026-12-28T14:17:26Z",
+  "changelog": "بازطراحی کامل رابط کاربری با الهام از MLM VPN (Original developer: mlmvpn — https://github.com/mlmvpn): کارت اصلی اتصال با دکمهٔ دایره‌ای، شبکهٔ آیکون‌های رنگی، ناوبری شناور و جست‌وجوی سریع. افزودن هستهٔ داخلی واقعی Geph 5.9.5 (libgeph.so رسمی و بدون تغییر، arm64-v8a و armeabi-v7a، با حساب رایگان بی‌نام) در کنار WARP، Psiphon و Tor. افزودن منابع رایگان جدید Outline/Shadowmere (API زنده + ۱۸۶ کلید آفلاین)، Mahsa NG (MCI/MTN)، OpenRay، V2RayRoot، Multi-Proxy، Kingo VPN و منابع بیشتر با تست واقعی. انتشار به‌صورت یک APK یکپارچهٔ global (SV-VPN-1.5.0-universal.apk) به‌جای سه فایل جداگانه، با آپدیت درجای سازگار از نسخه‌های قبلی؛ به‌روزرسانی بخش‌های سرویس‌ها، گزارش‌ها، دربارهٔ برنامه و مجوزها.",
+  "apkUrl": "https://github.com/farojen212-collab/sv-vpn/releases/download/v1.5.0/SV-VPN-1.5.0-universal.apk",
+  "apkSha256": "daf09730a6e50de6c67eeeee07e8cc6aac516b560f2cab51de7befe90ccd283a"
 }
