@@ -495,12 +495,16 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         EmbeddedCoreKind.psiphon => const [Color(0xFF2563EB), Color(0xFF38BDF8)],
         EmbeddedCoreKind.tor => const [Color(0xFF7C3AED), Color(0xFFA78BFA)],
         EmbeddedCoreKind.geph => const [Color(0xFF0D9488), Color(0xFF2DD4BF)],
+        EmbeddedCoreKind.urnetwork => const [Color(0xFF4338CA), Color(0xFF818CF8)],
+        EmbeddedCoreKind.lantern => const [Color(0xFFEA580C), Color(0xFFFB923C)],
       };
       final icon = switch (kind) {
         EmbeddedCoreKind.warp => Icons.cloud_rounded,
         EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
         EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
         EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+        EmbeddedCoreKind.urnetwork => Icons.hub_rounded,
+        EmbeddedCoreKind.lantern => Icons.wb_twilight_rounded,
       };
       String subtitle;
       Color? badge;
@@ -1072,6 +1076,8 @@ class _HeroCard extends StatelessWidget {
             EmbeddedCoreKind.psiphon => const Color(0xFF38BDF8),
             EmbeddedCoreKind.tor => const Color(0xFFA78BFA),
             EmbeddedCoreKind.geph => const Color(0xFF2DD4BF),
+            EmbeddedCoreKind.urnetwork => const Color(0xFF818CF8),
+            EmbeddedCoreKind.lantern => const Color(0xFFFB923C),
           }
         : AppColors.primary;
 
@@ -1081,6 +1087,8 @@ class _HeroCard extends StatelessWidget {
             EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
             EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
             EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+            EmbeddedCoreKind.urnetwork => Icons.hub_rounded,
+            EmbeddedCoreKind.lantern => Icons.wb_twilight_rounded,
           }
         : (embeddedStarting
             ? switch (embedded.kind) {
@@ -1088,6 +1096,8 @@ class _HeroCard extends StatelessWidget {
                 EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
                 EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
                 EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+                EmbeddedCoreKind.urnetwork => Icons.hub_rounded,
+                EmbeddedCoreKind.lantern => Icons.wb_twilight_rounded,
                 null => Icons.shield_rounded,
               }
             : Icons.shield_rounded);

@@ -46,7 +46,8 @@ class FreeConfigSource {
   final String? shortTitle;
 
   /// Bundled fallback text (Flutter asset) used when the live source is
-  /// unreachable, e.g. the Shadowmere/Outline snapshot filtered in Iran.
+  /// unreachable, e.g. the Shadowmere/Outline snapshot filtered in Iran or
+  /// the Amnezia WireGuard seed shared by the public Amnezia app.
   final String? asset;
 
   /// Fetch every URL and combine the bodies instead of stopping at the first
@@ -167,6 +168,10 @@ class FreeConfigsService extends ChangeNotifier {
   /// offline/Iran fallback when the live API cannot be reached.
   static const shadowmereSeedAsset = 'assets/free/shadowmere_seed.json';
 
+  /// Bundled snapshot of Amnezia's public WireGuard and AmneziaWG configs
+  /// (parsed with the sing-box-lx core that is linked into the app).
+  static const amneziaSeedAsset = 'assets/free/amnezia_seed.json';
+
   final OpenVpnController openvpn;
   final VoidCallback onServersChanged;
   final _singBox = SingBox.instance;
@@ -197,6 +202,16 @@ class FreeConfigsService extends ChangeNotifier {
       title: 'Outline / Shadowmere (کلیدهای آفلاین)',
       shortTitle: 'Outline',
       asset: shadowmereSeedAsset,
+      optional: true,
+    ),
+    // Amnezia's public seed of WireGuard/AmneziaWG configs (wireguard and
+    // AmneziaWG `.conf` text). Bundled offline, parsed with sing-box-lx and
+    // tested like every other free config.
+    FreeConfigSource(
+      id: 'amnezia-seed',
+      title: 'Amnezia (کانفیگ‌های عمومی WireGuard)',
+      shortTitle: 'Amnezia',
+      asset: amneziaSeedAsset,
       optional: true,
     ),
     // Mahsa NG's public subscription files (mahsanet/MahsaFreeConfig). Each
@@ -1026,7 +1041,7 @@ class FreeConfigsService extends ChangeNotifier {
   }) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 6)
-      ..userAgent = 'SVVPN/1.5 (Android)';
+      ..userAgent = 'SVVPN/1.6 (Android)';
     _activeClients.add(client);
     try {
       final request = await client.getUrl(Uri.parse(url)).timeout(timeout);
@@ -1113,6 +1128,51 @@ class FreeConfigsService extends ChangeNotifier {
             protocol: outbound.type,
           ),
         );
+      }
+      if (result.source.id == 'amnezia-seed' && !result.truncated) {
+        for (final entry in _parseAmneziaSeedEntries(raw)) {
+          final key =
+              'amnezia:${entry.id.isEmpty ? _stableHash(entry.conf) : entry.id}';
+          if (!seenLinks.add(key)) continue;
+          final SingBoxOutbound outbound;
+          try {
+            outbound = SingBoxShareLink.parseWireGuardConfig(
+              entry.conf,
+              tag: entry.name.isEmpty ? null : entry.name,
+              core: SingBoxCore.lx,
+            );
+          } on FormatException {
+            continue;
+          }
+          final server = outbound.server;
+          final port = outbound.serverPort;
+          if (server == null || server.isEmpty || port == null || port <= 0) {
+            continue;
+          }
+          if (!seenEndpoints.add(_endpointKey(outbound))) continue;
+          String? link;
+          try {
+            link = outbound.toLink();
+          } catch (_) {
+            link = null;
+          }
+          final config = SingBoxServerConfig.fromOutbound(
+            outbound.json,
+            id: 'free-${_stableHash(key)}',
+            name: 'رایگان | ${protocolLabel(outbound.type)}',
+            link: link,
+            subscriptionId: subscriptionId,
+          );
+          list.add(
+            _Candidate(
+              config: config,
+              link: link ?? '',
+              sourceId: result.source.id,
+              sourceTitle: result.source.shortTitle,
+              protocol: outbound.type,
+            ),
+          );
+        }
       }
       if (list.isNotEmpty) {
         list.shuffle(_random);
@@ -1318,6 +1378,36 @@ class FreeConfigsService extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Extracts the WireGuard / AmneziaWG `.conf` entries from the bundled
+  /// Amnezia seed JSON (`{"v":1,"servers":[{"i","k","r","n",...}]}`).
+  static List<({String id, String name, String conf})>
+      _parseAmneziaSeedEntries(String raw) {
+    final entries = <({String id, String name, String conf})>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return entries;
+      final servers = decoded['servers'];
+      if (servers is! List) return entries;
+      for (final item in servers) {
+        if (item is! Map) continue;
+        final conf = item['r'];
+        if (conf is! String ||
+            !conf.contains('[Interface]') ||
+            !conf.contains('[Peer]')) {
+          continue;
+        }
+        entries.add((
+          id: (item['i'] as String?) ?? '',
+          name: (item['n'] as String?)?.trim() ?? '',
+          conf: conf,
+        ));
+      }
+    } on FormatException {
+      return entries;
+    }
+    return entries;
   }
 
   static String _linkKey(String link) {

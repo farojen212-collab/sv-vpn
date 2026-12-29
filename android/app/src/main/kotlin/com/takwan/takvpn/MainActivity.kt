@@ -49,6 +49,44 @@ class MainActivity : FlutterActivity() {
                         EmbeddedCores.start(kind) { map -> result.success(map) }
                     }
                     "embeddedStop" -> EmbeddedCores.stop { map -> result.success(map) }
+                    "urnetworkAccountInfo" ->
+                        result.success(UrnetworkCore.accountInfo(applicationContext))
+                    "urnetworkSeed" -> result.success(UrnetworkCore.seed(applicationContext))
+                    "urnetworkCreateAccount" -> {
+                        Thread {
+                            val map = try {
+                                UrnetworkCore.createAccount(applicationContext)
+                            } catch (e: Exception) {
+                                mapOf(
+                                    "ok" to false,
+                                    "error" to (e.message ?: e.javaClass.simpleName),
+                                )
+                            }
+                            runOnUiThread { result.success(map) }
+                        }.apply {
+                            isDaemon = true
+                            name = "urnetwork-create-account"
+                            start()
+                        }
+                    }
+                    "urnetworkRestoreAccount" -> {
+                        val phrase = call.argument<String>("phrase") ?: ""
+                        Thread {
+                            val map = try {
+                                UrnetworkCore.restoreAccount(applicationContext, phrase)
+                            } catch (e: Exception) {
+                                mapOf(
+                                    "ok" to false,
+                                    "error" to (e.message ?: e.javaClass.simpleName),
+                                )
+                            }
+                            runOnUiThread { result.success(map) }
+                        }.apply {
+                            isDaemon = true
+                            name = "urnetwork-restore-account"
+                            start()
+                        }
+                    }
                     "isInstalled" -> {
                         val pkg = call.argument<String>("package") ?: ""
                         result.success(isPackageInstalled(pkg))

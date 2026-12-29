@@ -8,9 +8,11 @@ import 'free_configs_service.dart';
 import 'native_bridge.dart';
 import 'openvpn_controller.dart';
 
-/// Built-in free cores: Aether (Cloudflare WARP), Psiphon, Tor (Arti) and
-/// Geph 5 (unmodified official `libgeph.so`, ISC/MPL-2.0).
-enum EmbeddedCoreKind { warp, psiphon, tor, geph }
+/// Built-in free cores: Aether (Cloudflare WARP), Psiphon, Tor (Arti),
+/// Geph 5 (unmodified official `libgeph.so`, ISC/MPL-2.0), URnetwork (SDK
+/// MPL-2.0, wrapper adapted from MLM VPN; original developer: mlmvpn) and
+/// Lantern (Radiance backend, GPL-3.0). URnetwork and Lantern are arm64-v8a only.
+enum EmbeddedCoreKind { warp, psiphon, tor, geph, urnetwork, lantern }
 
 EmbeddedCoreKind? embeddedKindFromId(String? id) {
   for (final kind in EmbeddedCoreKind.values) {
@@ -25,6 +27,8 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
         EmbeddedCoreKind.psiphon => 'psiphon',
         EmbeddedCoreKind.tor => 'tor',
         EmbeddedCoreKind.geph => 'geph',
+        EmbeddedCoreKind.urnetwork => 'urnetwork',
+        EmbeddedCoreKind.lantern => 'lantern',
       };
 
   String get shortName => switch (this) {
@@ -32,6 +36,8 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
         EmbeddedCoreKind.psiphon => 'Psiphon',
         EmbeddedCoreKind.tor => 'Tor',
         EmbeddedCoreKind.geph => 'Geph',
+        EmbeddedCoreKind.urnetwork => 'URnetwork',
+        EmbeddedCoreKind.lantern => 'Lantern',
       };
 
   String get title => switch (this) {
@@ -39,6 +45,8 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
         EmbeddedCoreKind.psiphon => 'Psiphon (سایفون)',
         EmbeddedCoreKind.tor => 'Tor (تور)',
         EmbeddedCoreKind.geph => 'Geph (گف)',
+        EmbeddedCoreKind.urnetwork => 'URnetwork',
+        EmbeddedCoreKind.lantern => 'Lantern (لانترن)',
       };
 
   String get homeName => switch (this) {
@@ -46,6 +54,8 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
         EmbeddedCoreKind.psiphon => 'Psiphon داخلی',
         EmbeddedCoreKind.tor => 'Tor داخلی',
         EmbeddedCoreKind.geph => 'Geph داخلی',
+        EmbeddedCoreKind.urnetwork => 'URnetwork داخلی',
+        EmbeddedCoreKind.lantern => 'Lantern داخلی',
       };
 
   String get description => switch (this) {
@@ -57,6 +67,10 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
           'شبکهٔ Tor با هستهٔ Arti و پل‌های obfs4/snowflake؛ رایگان و بدون حساب. راه‌اندازی تور ممکن است چند دقیقه طول بکشد.',
         EmbeddedCoreKind.geph =>
           'شبکهٔ رایگان Geph 5 با هستهٔ رسمی و بدون تغییر libgeph.so (نسخهٔ 5.9.5)؛ بدون ایمیل یا شماره تلفن. بار اول یک کد حساب رایگان با حل پازل اثبات‌کار روی همین گوشی ساخته و به‌صورت خصوصی ذخیره می‌شود؛ چند دقیقه ممکن است طول بکشد. فقط arm64-v8a و armeabi-v7a.',
+        EmbeddedCoreKind.urnetwork =>
+          'شبکهٔ رایگان URnetwork با SDK رسمی خودش (MPL-2.0)؛ بدون ایمیل و رمز عبور. بار اول پس از پذیرش قوانین URnetwork یک حساب فوری ساخته می‌شود و عبارت بازیابی برایت نمایش داده می‌شود؛ آن را جای امن نگه دار. فقط arm64-v8a.',
+        EmbeddedCoreKind.lantern =>
+          'شبکهٔ رایگان Lantern با هستهٔ متن‌باز Radiance (GPL-3.0)؛ بدون ثبت‌نام و بدون کانفیگ. حساب رایگان فوری را خود هسته می‌سازد و سرورها را خودش انتخاب می‌کند. فقط arm64-v8a.',
       };
 
   String get waitingMessage => switch (this) {
@@ -66,6 +80,10 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
         EmbeddedCoreKind.tor => 'در حال راه‌اندازی Tor و دریافت پل…',
         EmbeddedCoreKind.geph =>
           'در حال اتصال به شبکهٔ Geph (ساخت حساب رایگان در بار اول ممکن است چند دقیقه طول بکشد)…',
+        EmbeddedCoreKind.urnetwork =>
+          'در حال اتصال به شبکهٔ URnetwork و پیدا کردن ارائه‌دهنده‌ها…',
+        EmbeddedCoreKind.lantern =>
+          'در حال اتصال به شبکهٔ Lantern و بررسی مسیر داده…',
       };
 }
 
@@ -358,6 +376,8 @@ class EmbeddedCoresService extends ChangeNotifier {
     final timeout = switch (kind) {
       EmbeddedCoreKind.psiphon => const Duration(seconds: 200),
       EmbeddedCoreKind.geph => const Duration(minutes: 15),
+      EmbeddedCoreKind.urnetwork => const Duration(minutes: 15),
+      EmbeddedCoreKind.lantern => const Duration(minutes: 10),
       _ => const Duration(seconds: 320),
     };
     final deadline = DateTime.now().add(timeout);
@@ -647,6 +667,10 @@ class EmbeddedCoresService extends ChangeNotifier {
     if (kind == EmbeddedCoreKind.geph) {
       return 'هستهٔ Geph فقط روی پردازنده‌های arm64-v8a و armeabi-v7a در دسترس است و برای پردازندهٔ این دستگاه (${_abi.isEmpty ? 'نامشخص' : _abi}) در برنامه قرار ندارد.';
     }
+    if (kind == EmbeddedCoreKind.urnetwork ||
+        kind == EmbeddedCoreKind.lantern) {
+      return 'هستهٔ ${kind.shortName} فقط روی پردازنده‌های arm64-v8a در دسترس است و برای پردازندهٔ این دستگاه (${_abi.isEmpty ? 'نامشخص' : _abi}) در برنامه قرار ندارد.';
+    }
     return 'هستهٔ ${kind.shortName} در این نسخه از برنامه پیدا نشد. برنامه را دوباره نصب کن.';
   }
 
@@ -662,6 +686,50 @@ class EmbeddedCoresService extends ChangeNotifier {
     }
     if (c == 'missing_geph') {
       return 'هستهٔ Geph در این نسخه برای پردازندهٔ این دستگاه موجود نیست (Geph فقط arm64-v8a و armeabi-v7a را پشتیبانی می‌کند).';
+    }
+    if (c == 'missing_urnetwork') {
+      return 'هستهٔ URnetwork در این نسخه برای پردازندهٔ این دستگاه موجود نیست (URnetwork فقط arm64-v8a را پشتیبانی می‌کند).';
+    }
+    if (c == 'missing_lantern') {
+      return 'هستهٔ Lantern در این نسخه برای پردازندهٔ این دستگاه موجود نیست (Lantern فقط arm64-v8a را پشتیبانی می‌کند).';
+    }
+    if (c == 'urnetwork_no_account') {
+      return 'حساب URnetwork روی این گوشی ساخته نشده است. دکمهٔ اتصال URnetwork را بزن تا پس از پذیرش قوانین، حساب فوری ساخته شود یا با عبارت بازیابی وارد شوی.';
+    }
+    if (c == 'urnetwork_logged_out') {
+      return 'URnetwork ورود این حساب را نپذیرفت. با گزینهٔ «بازیابی حساب URnetwork» و عبارت بازیابی دوباره وارد شو.';
+    }
+    if (c.startsWith('urnetwork_refused')) {
+      if (c.contains('client_limit')) {
+        return 'حساب URnetwork به سقف تعداد دستگاه‌هایش رسیده است. چند دقیقهٔ دیگر دوباره تلاش کن.';
+      }
+      if (c.contains('upgrade_required')) {
+        return 'طرح رایگان این حساب URnetwork اجازهٔ دستگاه دیگری نمی‌دهد.';
+      }
+      return 'سرور URnetwork اتصال این دستگاه را نپذیرفت. دوباره تلاش کن.';
+    }
+    if (c == 'urnetwork_timeout') {
+      return 'زمان اتصال به URnetwork تمام شد. ممکن است شبکه یا فیلترینگ مانع دسترسی به سرورهای URnetwork شود؛ دوباره تلاش کن.';
+    }
+    if (c.startsWith('urnetwork_failed:')) {
+      final raw = c.substring('urnetwork_failed:'.length).trim();
+      if (raw.startsWith('core_exited')) {
+        return 'هستهٔ URnetwork پیش از برقراری اتصال متوقف شد. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+      }
+      return 'موتور URnetwork خطا داد: ${raw.isEmpty ? 'خطای نامشخص' : raw}';
+    }
+    if (c == 'lantern_exhausted') {
+      return 'همهٔ سرورهای Lantern شکست خوردند. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'lantern_timeout') {
+      return 'زمان اتصال به Lantern تمام شد. ممکن است شبکه یا فیلترینگ مانع شود؛ دوباره تلاش کن.';
+    }
+    if (c.startsWith('lantern_failed:')) {
+      final raw = c.substring('lantern_failed:'.length).trim();
+      if (raw.startsWith('core_exited')) {
+        return 'هستهٔ Lantern پیش از برقراری اتصال متوقف شد. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+      }
+      return 'موتور Lantern خطا داد: ${raw.isEmpty ? 'خطای نامشخص' : raw}';
     }
     if (c == 'geph_query_start_failed') {
       return 'راه‌اندازی موتور Geph برای ساخت حساب رایگان ممکن نشد. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';

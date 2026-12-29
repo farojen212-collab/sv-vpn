@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../services/embedded_cores_service.dart';
@@ -7,31 +8,11 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 class _ServiceApp {
-  const _ServiceApp({
-    required this.name,
-    required this.package,
-    required this.description,
-    required this.icon,
-    required this.color,
-  });
+  const _ServiceApp({required this.name, required this.package});
 
   final String name;
   final String package;
-  final String description;
-  final IconData icon;
-  final Color color;
 }
-
-const _officialApps = <_ServiceApp>[
-  _ServiceApp(
-    name: 'Lantern (لانترن)',
-    package: 'org.getlantern.lantern',
-    description:
-        'لانترن هنوز هستهٔ پروکسی قابل جاسازی و متن‌باز قابل ساخت برای اندروید منتشر نکرده؛ برای استفاده از حساب رایگانش اپ رسمی را باز یا نصب کن.',
-    icon: Icons.wb_twilight_rounded,
-    color: Color(0xFFF97316),
-  ),
-];
 
 class ServicesTab extends StatefulWidget {
   const ServicesTab({super.key, required this.app});
@@ -80,11 +61,7 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshInstalled() async {
-    final packages = <String>{
-      _orbotPackage,
-      _argoPackage,
-      for (final a in _officialApps) a.package,
-    };
+    final packages = <String>{_orbotPackage, _argoPackage};
     final results = await Future.wait(
       packages.map((p) async => MapEntry(p, await NativeBridge.isInstalled(p))),
     );
@@ -96,8 +73,6 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
       _loading = false;
     });
   }
-
-  bool _isInstalled(_ServiceApp app) => _installed[app.package] ?? false;
 
   Future<void> _openService(_ServiceApp app) async {
     final result = await NativeBridge.openApp(package: app.package);
@@ -161,7 +136,8 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
           children: [
             PageHeader(
               title: 'سرویس‌های داخلی و منابع',
-              subtitle: 'WARP، Psiphon، Tor و Geph داخل برنامه — رایگان و بدون حساب',
+              subtitle:
+                  'WARP، Psiphon، Tor، Geph، URnetwork و Lantern داخل برنامه — رایگان',
               trailing: IconButton(
                 tooltip: 'بررسی دوباره نصب بودن اپها',
                 onPressed: _refreshInstalled,
@@ -192,20 +168,6 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 22),
             const SectionTitle(
-              'اپ‌های رسمی (اختیاری)',
-              subtitle:
-                  'فقط سرویس‌هایی که هستهٔ قابل جاسازی ندارند از اپ رسمی‌شان در دسترس‌اند؛ بقیه داخل خود SV VPN اجرا می‌شوند.',
-            ),
-            for (final app in _officialApps) ...[
-              _OfficialAppCard(
-                app: app,
-                installed: _isInstalled(app),
-                onOpen: () => _openService(app),
-              ),
-              const SizedBox(height: 10),
-            ],
-            const SizedBox(height: 12),
-            const SectionTitle(
               'کانفیگ‌محور: Argo، Mask و Mami',
               subtitle:
                   'این سرویس‌ها متن‌باز نیستند و هستهٔ قابل جاسازی ندارند؛ اما لینک‌ها و اشتراک‌های VLESS/VMess/Trojan/Shadowsocks آن‌ها را در تب «سرورها» وارد کن تا واقعاً با sing-box داخل SV VPN وصل شوند.',
@@ -227,9 +189,6 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
                       const _ServiceApp(
                         name: 'Argo VPN',
                         package: _argoPackage,
-                        description: '',
-                        icon: Icons.explore_rounded,
-                        color: AppColors.cyan,
                       ),
                     )
                   : _openPlaySearch('Argo VPN'),
@@ -280,9 +239,9 @@ class _EmbeddedCoresSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle(
-          'هسته‌های داخلی رایگان (بدون حساب)',
+          'هسته‌های داخلی رایگان',
           subtitle:
-              'WARP، Psiphon، Tor و Geph داخل خود SV VPN اجرا می‌شوند و کل ترافیک دستگاه را از شبکهٔ رایگانشان عبور می‌دهند؛ نه کانفیگ می‌خواهند و نه حساب.',
+              'WARP، Psiphon، Tor، Geph، URnetwork و Lantern داخل خود SV VPN اجرا می‌شوند و ترافیک دستگاه را از شبکهٔ رایگانشان عبور می‌دهند. Geph/URnetwork/Lantern فقط روی arm64-v8a هستند؛ URnetwork پس از پذیرش قوانین حساب فوری می‌سازد و Lantern حساب رایگان فوری دارد.',
         ),
         ListenableBuilder(
           listenable: app.embedded,
@@ -310,17 +269,38 @@ class _EmbeddedCoresSection extends StatelessWidget {
   }
 }
 
-class _EmbeddedCoreCard extends StatelessWidget {
+class _EmbeddedCoreCard extends StatefulWidget {
   const _EmbeddedCoreCard({required this.app, required this.kind});
 
   final AppState app;
   final EmbeddedCoreKind kind;
+
+  @override
+  State<_EmbeddedCoreCard> createState() => _EmbeddedCoreCardState();
+}
+
+class _EmbeddedCoreCardState extends State<_EmbeddedCoreCard> {
+  static const _urTermsUrl = 'https://ur.network/terms';
+
+  Map<String, dynamic>? _urAccount;
+  bool _urBusy = false;
+
+  AppState get app => widget.app;
+  EmbeddedCoreKind get kind => widget.kind;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kind == EmbeddedCoreKind.urnetwork) _refreshUrAccount();
+  }
 
   Color get _color => switch (kind) {
         EmbeddedCoreKind.warp => const Color(0xFFF6821F),
         EmbeddedCoreKind.psiphon => AppColors.primary,
         EmbeddedCoreKind.tor => AppColors.accent,
         EmbeddedCoreKind.geph => const Color(0xFF2DD4BF),
+        EmbeddedCoreKind.urnetwork => const Color(0xFF818CF8),
+        EmbeddedCoreKind.lantern => const Color(0xFFFB923C),
       };
 
   IconData get _icon => switch (kind) {
@@ -328,14 +308,404 @@ class _EmbeddedCoreCard extends StatelessWidget {
         EmbeddedCoreKind.psiphon => Icons.vpn_lock_rounded,
         EmbeddedCoreKind.tor => Icons.privacy_tip_rounded,
         EmbeddedCoreKind.geph => Icons.blur_on_rounded,
+        EmbeddedCoreKind.urnetwork => Icons.hub_rounded,
+        EmbeddedCoreKind.lantern => Icons.wb_twilight_rounded,
       };
 
-  Future<void> _connect(BuildContext context) async {
+  Future<void> _refreshUrAccount() async {
+    final info = await NativeBridge.urnetworkAccountInfo();
+    if (!mounted) return;
+    setState(() => _urAccount = info);
+  }
+
+  Future<void> _connect() async {
+    if (kind == EmbeddedCoreKind.urnetwork) {
+      final ready = await _ensureUrAccount();
+      if (!ready || !mounted) return;
+    }
     showAppSnack(
       context,
       'در حال آماده‌سازی ${kind.shortName}… برای لغو دوباره بزن.',
     );
     await app.embedded.connect(kind);
+    if (kind == EmbeddedCoreKind.urnetwork && mounted) _refreshUrAccount();
+  }
+
+  Future<bool> _askUrTerms() async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final bodyStyle = Theme.of(dialogContext)
+            .textTheme
+            .bodySmall
+            ?.copyWith(height: 1.75);
+        return AlertDialog(
+          title: const Text('ساخت حساب رایگان URnetwork'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'URnetwork یک شبکهٔ رایگان هم‌تابه‌همتا از دستگاه‌های ارائه‌دهنده است و SV VPN با SDK رسمی URnetwork به آن وصل می‌شود.',
+                  style: bodyStyle,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'برای ادامه باید «قوانین خدمات URnetwork» (BringYour, Inc.) را بپذیری. با زدن «می‌پذیرم و حساب می‌سازم»، یک حساب فوری بدون ایمیل و رمز عبور ساخته می‌شود و یک عبارت بازیابی به تو نشان داده می‌شود.',
+                  style: bodyStyle,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '• عبارت بازیابی را جای امن نگه دار؛ تنها راه ورود دوباره به همین حساب است.\n'
+                  '• عبارت بازیابی و توکن حساب در حافظهٔ خصوصی همین برنامه ذخیره می‌شوند (رمزنگاری سخت‌افزاری نمی‌شوند).\n'
+                  '• طرح رایگان URnetwork سهمیهٔ دادهٔ روزانه دارد و ممکن است محدودیت دستگاه یا سرعت داشته باشد.',
+                  style: bodyStyle,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final ok = await NativeBridge.openUrl(_urTermsUrl);
+                      if (!ok && dialogContext.mounted) {
+                        showAppSnack(
+                          dialogContext,
+                          'مرورگر در دسترس نیست. نشانی قوانین: $_urTermsUrl',
+                          error: true,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                    label: const Text('مشاهدهٔ قوانین URnetwork'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('می‌پذیرم و حساب می‌سازم'),
+            ),
+          ],
+        );
+      },
+    );
+    return accepted == true;
+  }
+
+  Future<void> _showUrSeedDialog(
+    String seed, {
+    bool created = false,
+  }) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final bodyStyle = Theme.of(dialogContext)
+            .textTheme
+            .bodySmall
+            ?.copyWith(height: 1.7);
+        return AlertDialog(
+          title: Text(
+            created ? 'حساب URnetwork ساخته شد' : 'عبارت بازیابی URnetwork',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'این عبارت بازیابی تنها راه ورود دوباره به حساب URnetwork توست. آن را جای امن نگه دار؛ اگر گوشی را عوض کنی یا حساب از برنامه پاک شود، فقط با همین عبارت می‌توانی برگردی.',
+                  style: bodyStyle,
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.maxFinite,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.border.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  child: SelectableText(
+                    seed,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      height: 1.7,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'این عبارت در حافظهٔ خصوصی همین برنامه ذخیره می‌شود (رمزنگاری سخت‌افزاری نمی‌شود) و فقط برای ورود دوباره به URnetwork استفاده می‌شود.',
+                  style: bodyStyle,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: seed));
+                if (dialogContext.mounted) {
+                  showAppSnack(dialogContext, 'عبارت بازیابی کپی شد.');
+                }
+              },
+              icon: const Icon(Icons.copy_rounded, size: 16),
+              label: const Text('کپی'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('ذخیره کردم؛ بستن'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showUrErrorDialog(String title, String message) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(
+          message,
+          style: Theme.of(dialogContext)
+              .textTheme
+              .bodySmall
+              ?.copyWith(height: 1.7),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('باشه'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _ensureUrAccount() async {
+    if (_urBusy) return false;
+    final info = await NativeBridge.urnetworkAccountInfo();
+    if (!mounted) return false;
+    setState(() => _urAccount = info);
+    if (info?['hasAccount'] == true) return true;
+    if (info == null) {
+      showAppSnack(context, 'وضعیت حساب URnetwork خوانده نشد.', error: true);
+      return false;
+    }
+    final accepted = await _askUrTerms();
+    if (!mounted || !accepted) return false;
+    setState(() => _urBusy = true);
+    showAppSnack(
+      context,
+      'در حال ساخت حساب رایگان URnetwork… (ممکن است تا یک دقیقه طول بکشد)',
+    );
+    Map<String, dynamic> result;
+    try {
+      result = await NativeBridge.urnetworkCreateAccount();
+    } catch (e) {
+      result = {'ok': false, 'error': e.toString()};
+    }
+    if (!mounted) return false;
+    setState(() => _urBusy = false);
+    if (result['ok'] != true) {
+      final error =
+          (result['error'] as String?) ?? 'ساخت حساب URnetwork کامل نشد.';
+      await _showUrErrorDialog('حساب URnetwork ساخته نشد', error);
+      await _refreshUrAccount();
+      return false;
+    }
+    final seed = (result['seed'] as String?)?.trim() ?? '';
+    await _refreshUrAccount();
+    if (!mounted) return false;
+    if (seed.isNotEmpty) {
+      await _showUrSeedDialog(seed, created: true);
+    } else {
+      showAppSnack(
+        context,
+        'حساب URnetwork ساخته شد، اما عبارت بازیابی دریافت نشد؛ اگر اتصال رد شد با حساب جدید دوباره تلاش کن.',
+        error: true,
+      );
+    }
+    return true;
+  }
+
+  Future<void> _restoreUrAccount() async {
+    if (_urBusy) return;
+    final controller = TextEditingController();
+    final phrase = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('بازیابی حساب URnetwork'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'اگر قبلاً حساب URnetwork ساخته‌ای، عبارت بازیابی آن را اینجا وارد کن تا دوباره وارد شوی و اتصال ممکن شود.',
+              style: Theme.of(dialogContext)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(height: 1.7),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: controller,
+              minLines: 2,
+              maxLines: 4,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                hintText: 'کلمات عبارت بازیابی، با فاصله',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('بازیابی'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || phrase == null) return;
+    if (phrase.isEmpty) {
+      showAppSnack(context, 'عبارت بازیابی خالی است.', error: true);
+      return;
+    }
+    setState(() => _urBusy = true);
+    showAppSnack(context, 'در حال ورود با عبارت بازیابی URnetwork…');
+    Map<String, dynamic> result;
+    try {
+      result = await NativeBridge.urnetworkRestoreAccount(phrase);
+    } catch (e) {
+      result = {'ok': false, 'error': e.toString()};
+    }
+    if (!mounted) return;
+    setState(() => _urBusy = false);
+    if (result['ok'] == true) {
+      final name = (result['name'] as String?)?.trim() ?? '';
+      showAppSnack(
+        context,
+        name.isEmpty
+            ? 'حساب URnetwork بازیابی شد.'
+            : 'حساب URnetwork «$name» بازیابی شد.',
+      );
+      await _refreshUrAccount();
+    } else {
+      final error =
+          (result['error'] as String?) ?? 'عبارت بازیابی پذیرفته نشد.';
+      await _showUrErrorDialog('بازیابی حساب URnetwork ممکن نشد', error);
+    }
+  }
+
+  Future<void> _showUrSeed() async {
+    final seed = await NativeBridge.urnetworkSeed();
+    if (!mounted) return;
+    if (seed == null || seed.isEmpty) {
+      showAppSnack(
+        context,
+        'عبارت بازیابی روی این گوشی ذخیره نشده است.',
+        error: true,
+      );
+      return;
+    }
+    await _showUrSeedDialog(seed);
+  }
+
+  Widget _buildUrAccountBox() {
+    final info = _urAccount;
+    final hasAccount = info?['hasAccount'] == true;
+    final seedAvailable = info?['seedAvailable'] == true;
+    final name = (info?['name'] as String?)?.trim() ?? '';
+    final String status;
+    if (info == null) {
+      status = 'وضعیت حساب URnetwork در حال خواندن…';
+    } else if (hasAccount) {
+      status =
+          'حساب URnetwork${name.isEmpty ? '' : ' «$name»'} روی این گوشی فعال است.';
+    } else {
+      status =
+          'هنوز حساب URnetwork روی این گوشی نیست؛ با زدن «اتصال» قوانین URnetwork را می‌بینی و حساب فوری ساخته می‌شود یا می‌توانی عبارت بازیابی را وارد کنی.';
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            status,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  height: 1.65,
+                  fontSize: 11.5,
+                  color: hasAccount ? AppColors.success : null,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _urBusy ? null : _restoreUrAccount,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                ),
+                icon: const Icon(Icons.restore_rounded, size: 15),
+                label: const Text(
+                  'بازیابی حساب URnetwork',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+              if (hasAccount && seedAvailable)
+                OutlinedButton.icon(
+                  onPressed: _urBusy ? null : _showUrSeed,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                  ),
+                  icon: const Icon(Icons.key_rounded, size: 15),
+                  label: const Text(
+                    'نمایش عبارت بازیابی',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                ),
+            ],
+          ),
+          if (_urBusy) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(minHeight: 3),
+          ],
+        ],
+      ),
+    );
   }
 
   void _showLogs(BuildContext context) {
@@ -438,13 +808,13 @@ class _EmbeddedCoreCard extends StatelessWidget {
       );
     } else if (errored) {
       actionButton = FilledButton.tonalIcon(
-        onPressed: busyGlobal ? null : () => _connect(context),
+        onPressed: busyGlobal ? null : _connect,
         icon: const Icon(Icons.refresh_rounded, size: 18),
         label: const Text('تلاش دوباره'),
       );
     } else {
       actionButton = FilledButton.icon(
-        onPressed: busyGlobal ? null : () => _connect(context),
+        onPressed: busyGlobal ? null : _connect,
         style: FilledButton.styleFrom(
           backgroundColor: _color.withValues(alpha: 0.16),
           foregroundColor: _color,
@@ -503,6 +873,10 @@ class _EmbeddedCoreCard extends StatelessWidget {
             kind.description,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.75),
           ),
+          if (kind == EmbeddedCoreKind.urnetwork && available) ...[
+            const SizedBox(height: 10),
+            _buildUrAccountBox(),
+          ],
           if (!available) ...[
             const SizedBox(height: 10),
             Text(
@@ -641,7 +1015,9 @@ class _EmbeddedWhyCard extends StatelessWidget {
         !embedded.isAvailable(EmbeddedCoreKind.warp) &&
         !embedded.isAvailable(EmbeddedCoreKind.psiphon) &&
         !embedded.isAvailable(EmbeddedCoreKind.tor) &&
-        !embedded.isAvailable(EmbeddedCoreKind.geph);
+        !embedded.isAvailable(EmbeddedCoreKind.geph) &&
+        !embedded.isAvailable(EmbeddedCoreKind.urnetwork) &&
+        !embedded.isAvailable(EmbeddedCoreKind.lantern);
     return AppCard(
       color: AppColors.primary.withValues(alpha: 0.05),
       borderColor: AppColors.primary.withValues(alpha: 0.18),
@@ -670,7 +1046,7 @@ class _EmbeddedWhyCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'WARP، Psiphon، Tor و Geph شبکه‌های رایگان خودشان را از هسته‌های رسمی و بدون تغییر داخل SV VPN اجرا می‌کنند؛ بدون حساب کاربری (Geph در بار اول یک کد حساب بی‌نام روی همین گوشی می‌سازد). Geph فقط روی arm64-v8a و armeabi-v7a موجود است. برای Lantern هنوز هستهٔ قابل جاسازی منتشر نشده و اندروید هم فقط یک VPN را هم‌زمان فعال می‌کند؛ برای همین Lantern فقط به‌صورت میانبر اپ رسمی در پایین است.',
+            'WARP، Psiphon، Tor و Geph شبکه‌های رایگان خودشان را از هسته‌های رسمی داخل SV VPN اجرا می‌کنند؛ Geph در بار اول یک کد حساب بی‌نام روی همین گوشی می‌سازد. URnetwork از SDK رسمی خودش (MPL-2.0) استفاده می‌کند؛ بار اول فقط بعد از پذیرش قوانین URnetwork یک حساب فوری ساخته می‌شود و عبارت بازیابی‌اش نمایش داده می‌شود (بخشی از کد این هسته با اعتبار «Original developer: mlmvpn» از MLM VPN سازگار شده است). Lantern با هستهٔ متن‌باز Radiance (GPL-3.0) داخل برنامه اجرا می‌شود و حساب رایگان فوری را خودش می‌سازد. Geph فقط روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a موجودند. طرح رایگان URnetwork سهمیهٔ دادهٔ روزانه دارد و ممکن است دسترسی به سرورهای URnetwork یا Lantern در شبکهٔ فعلی برقرار نشود؛ SV VPN هیچ سرور یا کانفیگ جعلی نمی‌سازد.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
           if (!embedded.cpuSupported || noCore) ...[
@@ -697,6 +1073,7 @@ class _IntegratedSourcesCard extends StatelessWidget {
 
   static const _sources = <(String, Color)>[
     ('Outline / Shadowmere', Color(0xFF38BDF8)),
+    ('Amnezia (WireGuard)', Color(0xFF4ADE80)),
     ('Mahsa NG (MCI/MTN)', Color(0xFFA78BFA)),
     ('OpenRay', Color(0xFF34D399)),
     ('V2ray-Collector', Color(0xFFFBBF24)),
@@ -827,7 +1204,7 @@ class _IntegratedSourcesCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'بخش‌های بسته مثل Mask، Mami و Argo فقط از طریق کانفیگ یا اشتراک واقعی خودشان قابل استفاده‌اند و در SV VPN جعل نمی‌شوند. دریافت از منابع ممکن است به VPN یا تغییر شبکه نیاز داشته باشد.',
+            'منبع Amnezia یک نسخهٔ ذخیره‌شده از کانفیگ‌های عمومی WireGuard در فایل seed عمومی Amnezia است و آفلاین هم در دسترس است؛ کانفیگ‌های AmneziaWG نیازمند امکانات ویژهٔ sing-box-lx هستند و در صورت پشتیبانی وارد می‌شوند. بخش‌های بسته مثل Mask، Mami و Argo فقط از طریق کانفیگ یا اشتراک واقعی خودشان قابل استفاده‌اند و در SV VPN جعل نمی‌شوند. دریافت از منابع ممکن است به VPN یا تغییر شبکه نیاز داشته باشد.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontSize: 11,
                   height: 1.7,
@@ -963,91 +1340,6 @@ class _TorCard extends StatelessWidget {
   }
 }
 
-class _OfficialAppCard extends StatelessWidget {
-  const _OfficialAppCard({
-    required this.app,
-    required this.installed,
-    required this.onOpen,
-  });
-
-  final _ServiceApp app;
-  final bool installed;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: app.color.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Icon(app.icon, color: app.color, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        app.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'Vazirmatn',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    InfoBadge(
-                      label: installed ? 'نصب است' : 'نصب نیست',
-                      color: installed ? AppColors.success : AppColors.muted,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  app.description,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.7),
-                ),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.tonalIcon(
-                    onPressed: onOpen,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: app.color.withValues(alpha: 0.14),
-                      foregroundColor: app.color,
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                    ),
-                    icon: Icon(
-                      installed ? Icons.open_in_new_rounded : Icons.download_rounded,
-                      size: 17,
-                    ),
-                    label: Text(installed ? 'باز کردن' : 'نصب از گوگلپلی'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ConfigServiceCard extends StatelessWidget {
   const _ConfigServiceCard({
     required this.icon,
@@ -1163,7 +1455,7 @@ class _WhyNote extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'چرا Lantern داخل SV VPN نیست؟',
+                  'داخل SV VPN چه چیزهایی واقعاً اجرا می‌شود؟',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 13),
                 ),
               ),
@@ -1171,7 +1463,7 @@ class _WhyNote extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'WARP، Psiphon، Tor، Geph، Outline/Shadowmere و کانفیگ‌های Mahsa NG و OpenRay همه داخل همین برنامه اجرا می‌شوند؛ بدون نیاز به نصب اپ‌های جداگانه. هستهٔ پروکسی Lantern برای اندروید قابل ساخت نیست و کد اختصاصی نسخه‌های قبلی هم در دسترس نیست، پس بدون جعل ادعا فقط میان‌بر اپ رسمی‌اش گذاشته شده است. Argo، Mask و Mami متن‌باز نیستند؛ لینک‌ها و اشتراک‌های واقعی‌شان با sing-box داخل SV VPN کار می‌کنند. SV VPN هیچ سرور یا کانفیگ جعلی نمی‌سازد.',
+            'WARP، Psiphon، Tor، Geph، URnetwork و Lantern همه به‌صورت هستهٔ داخلی در همین برنامه اجرا می‌شوند؛ بدون نیاز به نصب اپ‌های جداگانه. URnetwork پس از پذیرش قوانین URnetwork حساب فوری می‌سازد (عبارت بازیابی را جای امن نگه دار) و کد هستهٔ آن با اعتبار «Original developer: mlmvpn» از MLM VPN سازگار شده است. Lantern از هستهٔ متن‌باز Radiance (GPL-3.0) استفاده می‌کند. Geph فقط روی arm64-v8a/armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a هستند. Outline/Shadowmere، Amnezia (WireGuard)، Mahsa NG و OpenRay منابع کانفیگ واقعی داخل برنامه‌اند. Argo، Mask و Mami متن‌باز نیستند؛ لینک‌ها و اشتراک‌های واقعی‌شان با sing-box داخل SV VPN کار می‌کنند. SV VPN هیچ سرور یا کانفیگ جعلی نمی‌سازد.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
         ],

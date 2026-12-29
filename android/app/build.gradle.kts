@@ -5,7 +5,9 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.ArrayDeque
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipFile
 
@@ -61,6 +63,202 @@ val gephCacheDir = rootProject.file("build/geph-cache")
 val gephJniDir = rootProject.file("build/generated/gephJniLibs")
 val gephAbis = listOf("arm64-v8a", "armeabi-v7a")
 
+// URnetwork core (liburnetwork.so, arm64-v8a only): the wrapper Go program in
+// src/main/go/urnetwork-core (adapted from MLM VPN's urnetwork-core; original
+// developer: mlmvpn, GPL-3.0) around URnetwork's own SDK (github.com/urnetwork/sdk,
+// MPL-2.0). The SDK and its sibling modules are fetched at the pinned commits
+// listed in the core's README and built with Go (CGO_ENABLED=0), then placed in
+// generated jniLibs. The Go sources of the wrapper are committed; downloaded
+// modules and the binary never are.
+val urnetworkCoreSrcDir = file("src/main/go/urnetwork-core")
+val urnetworkCacheDir = rootProject.file("build/urnetwork-cache")
+val urnetworkJniDir = rootProject.file("build/generated/urnetworkJniLibs")
+val urnetworkDeps = listOf(
+    Triple("sdk", "urnetwork/sdk", "a9197cdc58535131442ee683b1dc32096f0245aa"),
+    Triple("connect", "urnetwork/connect", "3514941067d8939b6d661ff9875aa773e97b259b"),
+    Triple("glog", "urnetwork/glog", "fe810311aa908259ff133ce502bbf0618dd46a0c"),
+    Triple("goidenticons", "urnetwork/goidenticons", "e94d63579c6b9031d8e110d75cb1f0a9d15ea30a"),
+    Triple("gvisor", "urnetwork/gvisor", "c0783dba2eeff7b79692a7f122ffee5f8bd837c1"),
+)
+
+// Lantern core (liblantern.so, arm64-v8a only): SV VPN's small wrapper around
+// Lantern's own client backend, github.com/getlantern/radiance (GPL-3.0), built
+// with the `novpn` tag so it exposes Radiance's mixed SOCKS5/HTTP inbound. It
+// needs cgo, so the build uses the Android NDK clang. The wrapper source is
+// committed in tool/lanternproxy; Radiance is fetched at its pinned commit.
+val lanternProxySrc = rootProject.file("../tool/lanternproxy/main.go")
+val lanternCacheDir = rootProject.file("build/lantern-cache")
+val lanternJniDir = rootProject.file("build/generated/lanternJniLibs")
+val lanternCommit = "a70b98570fe123131679c5e298c8be68f0ce3073"
+val lanternTags = "novpn,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme"
+
+fun svSha256(file: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    FileInputStream(file).use { input ->
+        val buf = ByteArray(1 shl 16)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            md.update(buf, 0, n)
+        }
+    }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
+
+fun svTreeSha256(dir: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    dir.walkTopDown()
+        .filter { it.isFile }
+        .sortedBy { it.relativeTo(dir).invariantSeparatorsPath }
+        .forEach { f ->
+            md.update(f.relativeTo(dir).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
+            md.update(0)
+            md.update(f.readBytes())
+        }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
+
+fun svDownload(urls: List<String>, dest: File, minBytes: Long, log: org.gradle.api.logging.Logger) {
+    dest.parentFile?.mkdirs()
+    val part = File(dest.parentFile, dest.name + ".part")
+    var lastError = "no mirror reachable"
+    for (url in urls) {
+        for (attempt in 1..3) {
+            if (part.exists()) part.delete()
+            try {
+                log.lifecycle("Core build: downloading ${dest.name} (attempt $attempt) from $url")
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 30_000
+                    readTimeout = 120_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "sv-vpn-gradle-build")
+                    setRequestProperty("Accept-Encoding", "identity")
+                }
+                val code = conn.responseCode
+                if (code != 200) {
+                    lastError = "HTTP $code from $url"
+                    conn.disconnect()
+                    continue
+                }
+                conn.inputStream.use { input ->
+                    FileOutputStream(part).use { output -> input.copyTo(output, 1 shl 16) }
+                }
+                conn.disconnect()
+                if (part.length() < minBytes) {
+                    lastError = "file too small (${part.length()} bytes) from $url"
+                    part.delete()
+                    continue
+                }
+                if (dest.exists()) dest.delete()
+                if (!part.renameTo(dest)) {
+                    part.copyTo(dest, overwrite = true)
+                    part.delete()
+                }
+                log.lifecycle("Core build: saved ${dest.name} (${dest.length()} bytes)")
+                return
+            } catch (e: Exception) {
+                lastError = "${e.javaClass.simpleName}: ${e.message} from $url"
+                runCatching { part.delete() }
+            }
+        }
+    }
+    throw GradleException("Could not download ${dest.name}. Last error: $lastError")
+}
+
+fun svRun(cmd: List<String>, cwd: File, env: Map<String, String>, timeoutSeconds: Long, log: org.gradle.api.logging.Logger) {
+    log.lifecycle("Core build: running ${cmd.joinToString(" ")}")
+    val pb = ProcessBuilder(cmd).directory(cwd).redirectErrorStream(true)
+    pb.environment().putAll(env)
+    val p = pb.start()
+    val tail = ArrayDeque<String>()
+    val reader = Thread {
+        try {
+            p.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    synchronized(tail) {
+                        if (tail.size >= 80) tail.removeFirst()
+                        tail.addLast(line)
+                    }
+                    if (line.isNotBlank()) log.lifecycle(line)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }.apply {
+        isDaemon = true
+        start()
+    }
+    val finished = p.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+    if (!finished) {
+        p.destroyForcibly()
+        reader.join(2000)
+        throw GradleException("Core build timed out after ${timeoutSeconds}s: ${cmd.joinToString(" ")}")
+    }
+    reader.join(2000)
+    val code = p.exitValue()
+    if (code != 0) {
+        val tailText = synchronized(tail) { tail.joinToString("\n") }
+        throw GradleException("Core build failed (exit $code): ${cmd.joinToString(" ")}\n$tailText")
+    }
+}
+
+fun svExtractTarGz(archive: File, dest: File, strip: Boolean, log: org.gradle.api.logging.Logger) {
+    if (dest.exists()) dest.deleteRecursively()
+    dest.mkdirs()
+    val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    val cmd = mutableListOf("tar", "-xzf", archive.absolutePath, "-C", dest.absolutePath)
+    if (strip) {
+        if (isWindows) cmd.addAll(listOf("--strip-components", "1"))
+        else cmd.add("--strip-components=1")
+    }
+    svRun(cmd, dest, emptyMap(), 300, log)
+}
+
+fun svFindAndroidNdk(project: Project): File {
+    val env = System.getenv()
+    val candidates = mutableListOf<File>()
+    fun add(path: String?) {
+        if (!path.isNullOrBlank()) candidates.add(File(path))
+    }
+    add(env["ANDROID_NDK_HOME"])
+    add(env["ANDROID_NDK_ROOT"])
+    val sdkDirs = mutableListOf<File>()
+    env["ANDROID_HOME"]?.takeIf { it.isNotBlank() }?.let { sdkDirs.add(File(it)) }
+    env["ANDROID_SDK_ROOT"]?.takeIf { it.isNotBlank() }?.let { sdkDirs.add(File(it)) }
+    runCatching {
+        val props = project.rootProject.file("local.properties")
+        if (props.isFile) {
+            props.readLines()
+                .firstOrNull { it.trim().startsWith("sdk.dir=") }
+                ?.substringAfter("=")
+                ?.trim()
+                ?.replace("\\:", ":")
+                ?.replace("\\\\", "\\")
+                ?.let { sdkDirs.add(File(it)) }
+        }
+    }
+    for (sdk in sdkDirs.distinctBy { it.absolutePath }) {
+        val ndkRoot = File(sdk, "ndk")
+        ndkRoot.listFiles()
+            ?.filter { it.isDirectory }
+            ?.sortedByDescending { it.name }
+            ?.forEach { candidates.add(it) }
+    }
+    fun clangName(suffix: String): String {
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        return "aarch64-linux-android24-clang$suffix" + if (isWindows) ".cmd" else ""
+    }
+    return candidates.firstOrNull { ndk ->
+        val prebuilt = File(ndk, "toolchains/llvm/prebuilt")
+        prebuilt.isDirectory && (prebuilt.listFiles() ?: emptyArray()).any { host ->
+            File(host, "bin/${clangName("")}").isFile
+        }
+    } ?: throw GradleException(
+        "Android NDK with aarch64-linux-android24-clang was not found. Set ANDROID_NDK_HOME " +
+            "(or install an NDK under ANDROID_HOME/ndk) to build the Lantern core.",
+    )
+}
+
 android {
     namespace = "com.takwan.takvpn"
     compileSdk = flutter.compileSdkVersion
@@ -83,6 +281,8 @@ android {
         getByName("main") {
             jniLibs.srcDir(aetherJniDir)
             jniLibs.srcDir(gephJniDir)
+            jniLibs.srcDir(urnetworkJniDir)
+            jniLibs.srcDir(lanternJniDir)
         }
     }
 
@@ -100,6 +300,9 @@ android {
             // Geph's official libgeph.so is run as a child process too; keep it
             // byte-for-byte intact as verified against the official APK.
             keepDebugSymbols.add("**/libgeph.so")
+            // Go-built child-process cores must not be stripped by AGP.
+            keepDebugSymbols.add("**/liburnetwork.so")
+            keepDebugSymbols.add("**/liblantern.so")
         }
     }
 
@@ -432,10 +635,179 @@ val prepareGephCore = tasks.register("prepareGephCore") {
     }
 }
 
+val prepareUrnetworkCore = tasks.register("prepareUrnetworkCore") {
+    group = "build"
+    description = "Cross-compiles the bundled URnetwork core (arm64-v8a, CGO_ENABLED=0) into generated jniLibs."
+    val srcDir = urnetworkCoreSrcDir
+    val cacheDir = urnetworkCacheDir
+    val outDir = urnetworkJniDir
+    val deps = urnetworkDeps
+    inputs.dir(srcDir)
+    outputs.dir(outDir)
+    outputs.upToDateWhen {
+        val f = File(File(outDir, "arm64-v8a"), "liburnetwork.so")
+        f.isFile && f.length() > 1_000_000L
+    }
+    doLast {
+        val outFile = File(File(outDir, "arm64-v8a").apply { mkdirs() }, "liburnetwork.so")
+        val stampFile = File(outFile.parentFile, ".stamp")
+        val sourceHash = svTreeSha256(srcDir)
+        val inputStamp = sourceHash + "|" + deps.joinToString(",") { "${it.first}:${it.third}" }
+        if (outFile.isFile && outFile.length() > 1_000_000L && stampFile.isFile &&
+            stampFile.readText().trim() == inputStamp
+        ) {
+            logger.lifecycle("URnetwork core: up to date (${outFile.length()} bytes)")
+            return@doLast
+        }
+        val tarballDir = File(cacheDir, "tarballs").apply { mkdirs() }
+        val workRoot = File(cacheDir, "work").apply { mkdirs() }
+        val goCmd = System.getenv("GO")?.takeIf { it.isNotBlank() } ?: "go"
+        val baseEnv = System.getenv().toMutableMap()
+        baseEnv["GOOS"] = "android"
+        baseEnv["GOARCH"] = "arm64"
+        baseEnv["CGO_ENABLED"] = "0"
+        if (baseEnv["GOFLAGS"].isNullOrBlank()) baseEnv["GOFLAGS"] = "-mod=mod"
+        if (baseEnv["GOTOOLCHAIN"].isNullOrBlank()) baseEnv["GOTOOLCHAIN"] = "local"
+
+        for ((name, repo, commit) in deps) {
+            val dir = File(workRoot, name)
+            val marker = File(workRoot, ".$name.ok")
+            val wanted = "$repo@$commit"
+            if (dir.isDirectory && marker.isFile && marker.readText().trim() == wanted) {
+                continue
+            }
+            val archive = File(tarballDir, "$name-$commit.tar.gz")
+            if (!archive.isFile || archive.length() < 10_000L) {
+                val url = "https://codeload.github.com/$repo/tar.gz/$commit"
+                svDownload(listOf(url), archive, 10_000L, logger)
+            }
+            logger.lifecycle("URnetwork core: extracting $name@$commit")
+            svExtractTarGz(archive, dir, strip = true, log = logger)
+            marker.writeText(wanted)
+        }
+
+        val workCore = File(workRoot, "core").apply { mkdirs() }
+        // Copy the wrapper sources every build so edits are always picked up.
+        srcDir.listFiles()?.filter { it.isFile }?.forEach { f ->
+            f.copyTo(File(workCore, f.name), overwrite = true)
+        }
+
+        val tmpOut = File(outFile.parentFile, "liburnetwork.so.tmp")
+        if (tmpOut.exists()) tmpOut.delete()
+        svRun(
+            listOf(
+                goCmd, "build", "-trimpath",
+                "-ldflags", "-s -w -checklinkname=0",
+                "-o", tmpOut.absolutePath, ".",
+            ),
+            workCore, baseEnv, 1800, logger,
+        )
+        if (!tmpOut.isFile || tmpOut.length() < 1_000_000L) {
+            throw GradleException("URnetwork core build produced no usable binary")
+        }
+        if (outFile.exists()) outFile.delete()
+        if (!tmpOut.renameTo(outFile)) {
+            tmpOut.copyTo(outFile, overwrite = true)
+            tmpOut.delete()
+        }
+        stampFile.writeText(inputStamp)
+        logger.lifecycle("URnetwork core: built liburnetwork.so (${outFile.length()} bytes, sha256 ${svSha256(outFile)})")
+    }
+}
+
+val prepareLanternCore = tasks.register("prepareLanternCore") {
+    group = "build"
+    description = "Cross-compiles the bundled Lantern core (Radiance novpn, arm64-v8a, cgo via NDK) into generated jniLibs."
+    val srcFile = lanternProxySrc
+    val cacheDir = lanternCacheDir
+    val outDir = lanternJniDir
+    val commit = lanternCommit
+    val tags = lanternTags
+    inputs.file(srcFile)
+    outputs.dir(outDir)
+    outputs.upToDateWhen {
+        val f = File(File(outDir, "arm64-v8a"), "liblantern.so")
+        f.isFile && f.length() > 1_000_000L
+    }
+    doLast {
+        val outFile = File(File(outDir, "arm64-v8a").apply { mkdirs() }, "liblantern.so")
+        val stampFile = File(outFile.parentFile, ".stamp")
+        val inputStamp = commit + "|" + tags + "|" + svSha256(srcFile)
+        if (outFile.isFile && outFile.length() > 1_000_000L && stampFile.isFile &&
+            stampFile.readText().trim() == inputStamp
+        ) {
+            logger.lifecycle("Lantern core: up to date (${outFile.length()} bytes)")
+            return@doLast
+        }
+        val tarballDir = File(cacheDir, "tarballs").apply { mkdirs() }
+        val workRoot = File(cacheDir, "work").apply { mkdirs() }
+        val radianceDir = File(workRoot, "radiance")
+        val marker = File(workRoot, ".radiance.ok")
+        val wanted = "getlantern/radiance@$commit"
+        if (!radianceDir.isDirectory || !marker.isFile || marker.readText().trim() != wanted) {
+            val archive = File(tarballDir, "radiance-$commit.tar.gz")
+            if (!archive.isFile || archive.length() < 10_000L) {
+                val url = "https://codeload.github.com/getlantern/radiance/tar.gz/$commit"
+                svDownload(listOf(url), archive, 10_000L, logger)
+            }
+            logger.lifecycle("Lantern core: extracting radiance@$commit")
+            svExtractTarGz(archive, radianceDir, strip = true, log = logger)
+            marker.writeText(wanted)
+        }
+        val proxyTarget = File(radianceDir, "cmd/lanternproxy/main.go")
+        proxyTarget.parentFile.mkdirs()
+        srcFile.copyTo(proxyTarget, overwrite = true)
+
+        val ndk = svFindAndroidNdk(project)
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val suffix = if (isWindows) ".cmd" else ""
+        val prebuilt = File(ndk, "toolchains/llvm/prebuilt")
+        val host = (prebuilt.listFiles() ?: emptyArray()).firstOrNull {
+            File(it, "bin/aarch64-linux-android24-clang$suffix").isFile
+        } ?: throw GradleException("NDK clang not found under $prebuilt")
+        val cc = File(host, "bin/aarch64-linux-android24-clang$suffix").absolutePath
+        val cxx = File(host, "bin/aarch64-linux-android24-clang++$suffix").absolutePath
+        logger.lifecycle("Lantern core: using NDK $ndk")
+
+        val goCmd = System.getenv("GO")?.takeIf { it.isNotBlank() } ?: "go"
+        val baseEnv = System.getenv().toMutableMap()
+        baseEnv["GOOS"] = "android"
+        baseEnv["GOARCH"] = "arm64"
+        baseEnv["CGO_ENABLED"] = "1"
+        baseEnv["CC"] = cc
+        baseEnv["CXX"] = cxx
+        if (baseEnv["GOFLAGS"].isNullOrBlank()) baseEnv["GOFLAGS"] = "-mod=mod"
+        if (baseEnv["GOTOOLCHAIN"].isNullOrBlank()) baseEnv["GOTOOLCHAIN"] = "local"
+
+        val tmpOut = File(outFile.parentFile, "liblantern.so.tmp")
+        if (tmpOut.exists()) tmpOut.delete()
+        svRun(
+            listOf(
+                goCmd, "build", "-tags", tags, "-trimpath",
+                "-ldflags", "-s -w -checklinkname=0 -extldflags=-static-libstdc++",
+                "-o", tmpOut.absolutePath, "./cmd/lanternproxy",
+            ),
+            radianceDir, baseEnv, 2400, logger,
+        )
+        if (!tmpOut.isFile || tmpOut.length() < 1_000_000L) {
+            throw GradleException("Lantern core build produced no usable binary")
+        }
+        if (outFile.exists()) outFile.delete()
+        if (!tmpOut.renameTo(outFile)) {
+            tmpOut.copyTo(outFile, overwrite = true)
+            tmpOut.delete()
+        }
+        stampFile.writeText(inputStamp)
+        logger.lifecycle("Lantern core: built liblantern.so (${outFile.length()} bytes, sha256 ${svSha256(outFile)})")
+    }
+}
+
 tasks.configureEach {
     if (name == "preBuild" || name.contains("JniLibFolders") || name.contains("NativeLibs")) {
         dependsOn(prepareAetherCore)
         dependsOn(prepareGephCore)
+        dependsOn(prepareUrnetworkCore)
+        dependsOn(prepareLanternCore)
     }
 }
 

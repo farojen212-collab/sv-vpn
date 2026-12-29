@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sing_box/sing_box.dart';
 
 import 'package:takvpn/services/free_configs_service.dart';
 import 'package:takvpn/services/update_service.dart';
@@ -96,6 +97,42 @@ void main() {
     );
     expect(assetSource.asset, FreeConfigsService.shadowmereSeedAsset);
     expect(assetSource.urls, isEmpty);
+  });
+
+  test('1.6.0 free sources include the bundled Amnezia WireGuard seed', () {
+    final ids = FreeConfigsService.sources.map((s) => s.id).toSet();
+    expect(ids, contains('amnezia-seed'));
+    final source = FreeConfigsService.sources.firstWhere(
+      (s) => s.id == 'amnezia-seed',
+    );
+    expect(source.asset, FreeConfigsService.amneziaSeedAsset);
+    expect(source.shortTitle, 'Amnezia');
+    expect(source.urls, isEmpty);
+    expect(source.optional, isTrue);
+  });
+
+  test('bundled Amnezia seed contains parseable WireGuard configs', () async {
+    final file = File(FreeConfigsService.amneziaSeedAsset);
+    expect(file.existsSync(), isTrue);
+    final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(json['v'], 1);
+    final servers = (json['servers'] as List<dynamic>).cast<Map<String, dynamic>>();
+    expect(servers, hasLength(135));
+    var parsed = 0;
+    for (final entry in servers) {
+      final conf = entry['r'];
+      expect(conf, isA<String>());
+      final outbound = SingBoxShareLink.parseWireGuardConfig(
+        conf as String,
+        core: SingBoxCore.lx,
+      );
+      expect(outbound.type, 'wireguard');
+      expect(outbound.isEndpoint, isTrue);
+      expect(outbound.server, isNotNull);
+      expect(outbound.serverPort, greaterThan(0));
+      parsed++;
+    }
+    expect(parsed, 135);
   });
 
   test('bundled Shadowmere seed contains valid Outline ss:// keys', () async {

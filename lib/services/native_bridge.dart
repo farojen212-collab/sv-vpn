@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 
 /// Bridge to the small Kotlin helper in MainActivity (launching installed
 /// apps / store pages, checking package visibility, app version, ABI,
-/// installing downloaded APK updates and the embedded WARP/Psiphon/Tor cores).
+/// installing downloaded APK updates, the embedded cores and the URnetwork
+/// account).
 class NativeBridge {
   NativeBridge._();
 
@@ -159,6 +160,77 @@ class NativeBridge {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  /// URnetwork account state: `{hasAccount: bool, name: String?, seedAvailable: bool}`.
+  static Future<Map<String, dynamic>?> urnetworkAccountInfo() async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>(
+        'urnetworkAccountInfo',
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// The recovery phrase saved on this phone for the URnetwork account, if any.
+  static Future<String?> urnetworkSeed() async {
+    try {
+      final seed = await _channel.invokeMethod<String>('urnetworkSeed');
+      if (seed == null || seed.trim().isEmpty) return null;
+      return seed.trim();
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Creates an instant URnetwork account. Call only after the user accepted
+  /// URnetwork's terms. Returns `{ok, name, seed}` or `{ok: false, error}`.
+  static Future<Map<String, dynamic>> urnetworkCreateAccount() async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>(
+            'urnetworkCreateAccount',
+          ) ??
+          {
+            'ok': false,
+            'error': 'ساخت حساب URnetwork کامل نشد.',
+          };
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'error': e.message ?? 'ساخت حساب URnetwork کامل نشد.',
+      };
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'missing_plugin'};
+    }
+  }
+
+  /// Signs in with a URnetwork recovery phrase. Returns `{ok, name}` or
+  /// `{ok: false, error}`.
+  static Future<Map<String, dynamic>> urnetworkRestoreAccount(
+    String phrase,
+  ) async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>(
+            'urnetworkRestoreAccount',
+            {'phrase': phrase},
+          ) ??
+          {
+            'ok': false,
+            'error': 'ورود با عبارت بازیابی کامل نشد.',
+          };
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'error': e.message ?? 'ورود با عبارت بازیابی کامل نشد.',
+      };
+    } on MissingPluginException {
+      return {'ok': false, 'error': 'missing_plugin'};
     }
   }
 

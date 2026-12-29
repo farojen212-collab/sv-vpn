@@ -4,7 +4,7 @@
 /// The installed version is also read from Android at runtime, so the update
 /// check always compares against the real installed version.
 const String kAppName = 'SV VPN';
-const String kAppVersionName = '1.5.0';
+const String kAppVersionName = '1.6.0';
 
 /// Version code from `pubspec.yaml`, published as `update.json.versionCode`.
 ///
@@ -14,8 +14,8 @@ const String kAppVersionName = '1.5.0';
 /// with 1.5.0 a single universal APK is shipped without ABI offsets; its raw
 /// versionCode must exceed the largest legacy split code (5002) so Android
 /// accepts it as an in-place upgrade on every device, hence the 6000+ range
-/// (1.5.0+6003). See `MainActivity.baseVersionCode`.
-const int kAppVersionCode = 6003;
+/// (1.5.0+6003, 1.6.0+6004). See `MainActivity.baseVersionCode`.
+const int kAppVersionCode = 6004;
 
 /// Contact developer.
 const String kContactEmail = 'farojen212@gmail.com';
@@ -28,9 +28,9 @@ const String kGithubRepo = 'farojen212-collab/sv-vpn';
 const String kGithubRepoUrl = 'https://github.com/$kGithubRepo';
 const String kUpdateManifestName = 'update.json';
 
-/// Upstream project whose GPL-3.0 Geph bridge design and reference sources
-/// were adapted for SV VPN's embedded Geph engine, as required by its
-/// GPLv3 Section 7(b) attribution term.
+/// Upstream project whose GPL-3.0 bridge design and reference sources were
+/// adapted for SV VPN's embedded Geph, URnetwork and Lantern engines, as
+/// required by its GPLv3 Section 7(b) attribution term.
 const String kMlmVpnName = 'MLM VPN (mlmvpn)';
 const String kMlmVpnUrl = 'https://github.com/mlmvpn';
 const String kMlmVpnRepoUrl = 'https://github.com/mlmvpn/mlmvpn_android';

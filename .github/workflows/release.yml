@@ -12,6 +12,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,6 +52,29 @@ jobs:
           flutter-version: '3.44.9'
           channel: stable
           cache: true
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+
+      - name: Ensure Android NDK 28.2
+        run: |
+          set -euo pipefail
+          ndk_version="28.2.13676358"
+          ndk_dir="$ANDROID_HOME/ndk/$ndk_version"
+          clang="$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          if [ ! -x "$clang" ]; then
+            sdkmanager=$(command -v sdkmanager || true)
+            if [ -z "$sdkmanager" ]; then
+              sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            fi
+            yes | "$sdkmanager" --licenses >/dev/null || true
+            "$sdkmanager" "ndk;$ndk_version"
+          fi
+          test -x "$clang"
+          echo "ANDROID_NDK_HOME=$ndk_dir" >> "$GITHUB_ENV"
 
       - name: Restore signing keystore
         env:
@@ -92,13 +117,17 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub
 
-      - name: Cache embedded core archives
+      - name: Cache embedded core archives and Go build caches
         uses: actions/cache@v4
         with:
           path: |
             android/build/aether-cache
             android/build/geph-cache
-          key: cores-${{ runner.os }}-v2-aether-v2.5.0-geph-5.9.5
+            android/build/urnetwork-cache
+            android/build/lantern-cache
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: cores-${{ runner.os }}-v3-aether-v2.5.0-geph-5.9.5-ur-a9197cd-radiance-a70b985
 
       - name: Build universal release APK
         run: flutter build apk --release --no-pub
@@ -121,6 +150,35 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             if ! echo "$badging" | grep -q "'$abi'"; then
               echo "::error::Universal APK is missing ABI $abi"
+              exit 1
+            fi
+          done
+          python3 - <<'PY'
+          import pathlib, sys, zipfile
+          apk = pathlib.Path("build/app/outputs/flutter-apk/app-release.apk")
+          expected = {
+              "lib/arm64-v8a/liburnetwork.so": 40_000_000,
+              "lib/arm64-v8a/liblantern.so": 70_000_000,
+          }
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              for entry, minimum in expected.items():
+                  if entry not in names:
+                      sys.exit(f"::error::Universal APK is missing {entry}")
+                  size = z.getinfo(entry).file_size
+                  print(f"{entry}: {size} bytes")
+                  if size < minimum:
+                      sys.exit(f"::error::{entry} is unexpectedly small ({size} bytes)")
+          PY
+          readelf=$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -n1)
+          check_dir=$(mktemp -d)
+          for lib in liburnetwork.so liblantern.so; do
+            unzip -p "$apk" "lib/arm64-v8a/$lib" > "$check_dir/$lib"
+            needed=$("$readelf" -d "$check_dir/$lib" | grep NEEDED || true)
+            echo "$lib NEEDED:"
+            echo "$needed"
+            if echo "$needed" | grep -q "libc++_shared.so"; then
+              echo "::error::$lib depends on libc++_shared.so"
               exit 1
             fi
           done
@@ -175,9 +233,11 @@ jobs:
               "|---|---|",
               f"| `{fname}` | `{digest}` |",
               "",
-              f"نسخه: `{name}+{code}` (versionCode یکپارچه و مطلق `{code}` برای همهٔ معماری‌ها: arm64-v8a، armeabi-v7a و x86_64؛ هستهٔ Geph فقط روی arm64-v8a و armeabi-v7a).",
+              f"نسخه: `{name}+{code}` (versionCode یکپارچه و مطلق `{code}` برای همهٔ معماری‌ها: arm64-v8a، armeabi-v7a و x86_64؛ هسته‌های Geph فقط arm64-v8a/armeabi-v7a و URnetwork و Lantern فقط arm64-v8a هستند).",
               "",
               "این تنها APK جهانی (universal) نسخه است و جای سه APK جداگانهٔ قبلی را گرفته؛ روی نسخه‌های ۱.۴.۱ و قدیمی‌تر به‌صورت درجا آپدیت می‌شود.",
+              "",
+              "اعتبار و مجوزها: URnetwork با SDK رسمی (MPL-2.0) و کد سازگار از MLM VPN — Original developer: mlmvpn — و Lantern با هستهٔ Radiance (GPL-3.0). جزئیات در پوشهٔ licenses مخزن آمده است.",
               "",
               "APK با کلید ثابت SV VPN امضا شده است. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به SV VPN بدهید.",
           ]

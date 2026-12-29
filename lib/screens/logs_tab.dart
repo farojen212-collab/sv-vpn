@@ -342,7 +342,7 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (Psiphon)، کتابخانهٔ رسمی و بدون تغییر Geph 5.9.5 (libgeph.so؛ عموماً MPL-2.0 و کتابخانه‌های سطح پایین ISC) و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/Psiphon/Tor/Geph (بدون حساب و کانفیگ)، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. کانفیگ‌های رایگان از منابع عمومی واقعی (از جمله Outline/Shadowmere، Mahsa NG، OpenRay و کانال‌های تلگرامی) دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core و lyrebird) و Geph، توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.\n\nرابط کاربری با الهام از MLM VPN بازطراحی شده است — Original developer: mlmvpn (https://github.com/mlmvpn)',
+                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (Psiphon)، کتابخانهٔ رسمی و بدون تغییر Geph 5.9.5 (libgeph.so؛ عموماً MPL-2.0 و کتابخانه‌های سطح پایین ISC)، SDK رسمی URnetwork (MPL-2.0؛ پل و کد سازگار با اعتبار «Original developer: mlmvpn» از MLM VPN) و Lantern با هستهٔ Radiance (GPL-3.0)، و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/Psiphon/Tor/Geph/URnetwork/Lantern، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. URnetwork در بار اول پس از پذیرش قوانین URnetwork حساب فوری می‌سازد و عبارت بازیابی را نمایش می‌دهد؛ Lantern حساب رایگان فوری را خود هسته می‌سازد. Geph فقط روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a هستند. کانفیگ‌های رایگان از منابع عمومی واقعی (از جمله Outline/Shadowmere، Amnezia WireGuard، Mahsa NG، OpenRay و کانال‌های تلگرامی) دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core، lyrebird، Radiance/Lantern) و Geph، توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.\n\nرابط کاربری با الهام از MLM VPN بازطراحی شده است — Original developer: mlmvpn (https://github.com/mlmvpn)',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
                 ),
               ],
@@ -368,7 +368,7 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0)، sing-box (GPL-3.0) و کتابخانهٔ رسمی Geph 5.9.5 (عموماً MPL-2.0؛ کتابخانه‌های سطح پایین ISC) استفاده می‌کنند. پل Kotlin گف با الهام از پروژهٔ GPL-3.0 MLM VPN ساخته شده است — Original developer: mlmvpn — https://github.com/mlmvpn. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
+                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0)، sing-box (GPL-3.0)، کتابخانهٔ رسمی Geph 5.9.5 (عموماً MPL-2.0؛ کتابخانه‌های سطح پایین ISC)، SDK رسمی URnetwork (MPL-2.0) و Lantern با هستهٔ Radiance (GPL-3.0) استفاده می‌کنند. پل‌های Kotlin/Go گف، URnetwork و Lantern با اقتباس از پروژهٔ GPL-3.0 MLM VPN ساخته شده‌اند — Original developer: mlmvpn — https://github.com/mlmvpn. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
                 ),
                 const SizedBox(height: 10),
@@ -408,6 +408,24 @@ class _LogsTabState extends State<LogsTab> {
                       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
                       icon: const Icon(Icons.open_in_new_rounded, size: 15),
                       label: const Text('Geph 5'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(
+                        'https://github.com/urnetwork/sdk',
+                        'URnetwork SDK',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('URnetwork SDK'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _openContactUrl(
+                        'https://github.com/getlantern/radiance',
+                        'Radiance (Lantern)',
+                      ),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Radiance / Lantern'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _openContactUrl(kMlmVpnUrl, 'MLM VPN'),

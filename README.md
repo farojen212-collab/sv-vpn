@@ -1,8 +1,9 @@
 # SV VPN
 
 **SV VPN — free VPN client for Android (Flutter)** with a Persian RTL interface, built-in
-free cores (Cloudflare WARP, Psiphon, Tor, Geph 5), sing-box/OpenVPN support, and real
-public config sources (Outline/Shadowmere, Mahsa NG, OpenRay, V2Ray aggregators).
+free cores (Cloudflare WARP, Psiphon, Tor, Geph 5, URnetwork, Lantern), sing-box/OpenVPN
+support, and real public config sources (Outline/Shadowmere, Amnezia WireGuard, Mahsa NG,
+OpenRay, V2Ray aggregators).
 Download the single universal APK from [GitHub Releases](https://github.com/farojen212-collab/sv-vpn/releases/latest).
 
 اپلیکیشن اندروید (Flutter) برای اتصال واقعی VPN با رابط فارسی و راست‌به‌چپ، هسته‌های
@@ -10,8 +11,8 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
 برنامه ساخته نمی‌شود.
 
 > **اعتبار و مجوز:** رابط کاربری SV VPN با الهام و اقتباس از پروژهٔ GPL-3.0
-> [MLM VPN](https://github.com/mlmvpn/mlmvpn_android) بازطراحی شده و پل Geph نیز از کد آن
-> اقتباس شده است. طبق شرط اعتبار پروژهٔ MLM VPN:
+> [MLM VPN](https://github.com/mlmvpn/mlmvpn_android) بازطراحی شده و پل‌های Geph، URnetwork
+> و Lantern نیز از کد آن اقتباس شده‌اند. طبق شرط اعتبار پروژهٔ MLM VPN:
 > **Original developer: mlmvpn** — <https://github.com/mlmvpn>
 
 ## قابلیت‌ها
@@ -21,20 +22,32 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
   ناوبری شناور. بخش‌های «سرویس‌ها» و «گزارش‌ها» نیز با کارت‌های رنگی و دسته‌بندی روشن‌تر
   به‌روز شده‌اند. طراحی با الهام از MLM VPN انجام شده است؛ اعتبار سازندهٔ اصلی در
   برنامه و مجوزها آمده است.
-- **هسته‌های داخلی رایگان (بدون حساب)**: WARP (کلودفلر، MASQUE/HTTP3 از Aether
-  v2.5.0)، Psiphon (`psiphon-tunnel-core`)، Tor (Arti + پل‌های lyrebird) و
-  **Geph 5 (جدید در ۱.۵.۰)** همه داخل خود برنامه اجرا می‌شوند و بدون کانفیگ، ترافیک کل
-  دستگاه را از شبکه‌های رایگانشان عبور می‌دهند. دکمهٔ اتصال/قطع، پیشرفت درصدی، گزارش زندهٔ
-  هسته و راهنمای خطا در تب «سرویس‌ها» و کارت اصلی موجود است.
+- **هسته‌های داخلی رایگان**: WARP (کلودفلر، MASQUE/HTTP3 از Aether v2.5.0)، Psiphon
+  (`psiphon-tunnel-core`)، Tor (Arti + پل‌های lyrebird)، **Geph 5**، **URnetwork (جدید در
+  ۱.۶.۰)** و **Lantern (جدید در ۱.۶.۰)** همه داخل خود برنامه اجرا می‌شوند و بدون کانفیگ،
+  ترافیک کل دستگاه را از شبکه‌های رایگانشان عبور می‌دهند. دکمهٔ اتصال/قطع، پیشرفت درصدی،
+  گزارش زندهٔ هسته و راهنمای خطا در تب «سرویس‌ها» و کارت اصلی موجود است.
   - **Geph 5.9.5**: کتابخانهٔ رسمی و بدون تغییر `libgeph.so` از APK رسمی Geph 5.9.5
     استخراج می‌شود و فقط روی `arm64-v8a` و `armeabi-v7a` در دسترس است (x86_64 پشتیبانی
     رسمی ندارد). در اولین اتصال، هسته روی همان گوشی یک پازل اثبات‌کار (PoW) حل می‌کند و
     یک حساب رایگان بی‌نام می‌سازد که کد آن به‌صورت خصوصی در حافظهٔ برنامه ذخیره می‌شود؛
     این مرحله ممکن است چند دقیقه طول بکشد. اتصال از طریق SOCKS5 محلی به sing-box داده
     می‌شود.
+  - **URnetwork (۱.۶.۰)**: با SDK رسمی URnetwork (MPL-2.0) و پل Go سازگارشده از MLM VPN
+    (`Original developer: mlmvpn`). بار اول پس از نمایش و **پذیرش صریح قوانین خدمات
+    URnetwork** (<https://ur.network/terms>) یک حساب فوری بدون ایمیل/رمز ساخته می‌شود و
+    عبارت بازیابی به کاربر نشان داده و در حافظهٔ خصوصی برنامه ذخیره می‌شود؛ کاربر
+    می‌تواند عبارت را دوباره ببیند یا با «بازیابی حساب URnetwork» روی گوشی دیگر وارد شود.
+    طرح رایگان URnetwork سهمیهٔ دادهٔ روزانه و محدودیت دستگاه دارد. فقط `arm64-v8a`.
+  - **Lantern (۱.۶.۰)**: با هستهٔ متن‌باز Lantern یعنی Radiance (GPL-3.0) که با Go و NDK
+    ساخته می‌شود؛ Radiance خودش در اولین اجرا یک حساب رایگان فوری می‌سازد، سرورها را
+    انتخاب می‌کند و پروفایل/شناسهٔ دستگاه را در حافظهٔ خصوصی برنامه نگه می‌دارد. بدون
+    ثبت‌نام و بدون کانفیگ. فقط `arm64-v8a`.
   - هسته‌های Aether و Geph به‌صورت فایل اجرایی در APK یکپارچه قرار دارند (WARP/Psiphon/Tor
-    برای `arm64-v8a`، `armeabi-v7a` و `x86_64`؛ Geph فقط `arm64-v8a` و `armeabi-v7a`) و
-    هنگام بیلد از انتشارهای رسمی دریافت و با SHA-256 بررسی می‌شوند.
+    برای `arm64-v8a`، `armeabi-v7a` و `x86_64`؛ Geph فقط `arm64-v8a` و `armeabi-v7a`)؛
+    URnetwork و Lantern در CI با Go از commitهای ثابت ساخته می‌شوند و فقط برای
+    `arm64-v8a` در APK هستند. Aether/Geph هنگام بیلد از انتشارهای رسمی دریافت و با
+    SHA-256 بررسی می‌شوند.
 - **هستهٔ sing-box (نسخهٔ lx ‏1.14.6-lx.43)** داخل خود برنامه: پشتیبانی از VLESS
   (Reality / Vision / XHTTP / VLESS Encryption)، VMess، Trojan، Shadowsocks (کلیدهای
   `ss://` اوت‌لاین)، Hysteria2، Hysteria، TUIC، WireGuard و AmneziaWG، AnyTLS، SOCKS
@@ -50,6 +63,9 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
   - **Outline / Shadowmere**: API زندهٔ `shadowmere.xyz` (صفحه‌های ۱ تا ۴) و همچنین یک
     منبع آفلاین جداگانه شامل ۱۸۶ کلید `ss://` فعال که در `assets/free/shadowmere_seed.json`
     نگهداری می‌شود؛ برای شبکه‌هایی که API در آن‌ها فیلتر است.
+  - **Amnezia (جدید در ۱.۶.۰)**: snapshot عمومی کانفیگ‌های WireGuard و AmneziaWG
+    (`assets/free/amnezia_seed.json`) به‌عنوان منبع آفلاین؛ با sing-box-lx (پشتیبانی
+    AmneziaWG) تجزیه و مانند بقیه با تست واقعی HTTP آزمایش می‌شود.
   - **Mahsa NG**: فایل‌های اشتراک عمومی `mahsanet/MahsaFreeConfig` برای دو اپراتور
     `mci` و `mtn` (چهار فایل برای هر کدام).
   - **OpenRay** (کلیدهای Shadowsocks/Outline)، **V2RayRoot** (VLESS)، **Multi-Proxy
@@ -72,13 +88,14 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
 - **تور (Tor)**: هم به‌صورت هستهٔ داخلی رایگان (Arti + پل‌های obfs4/snowflake) داخل
   SV VPN و هم از طریق اپ رسمی **Orbot** (تشخیص نصب، باز کردن اپ یا صفحهٔ نصب، با راهنمای
   اتصال).
-- **اپ‌های رسمی و سرویس‌های کانفیگ‌محور**: برای Lantern فقط میان‌بر اپ رسمی (تشخیص نصب و
-  باز کردن اپ یا صفحهٔ گوگل‌پلی) وجود دارد؛ Argo، Mask و Mami متن‌باز نیستند و هستهٔ
-  قابل جاسازی ندارند، اما کانفیگ/اشتراک واقعی‌شان از بخش «سرورها» با sing-box داخل
-  SV VPN اجرا می‌شود.
+- **سرویس‌های کانفیگ‌محور و Orbot**: Argo، Mask و Mami متن‌باز نیستند و هستهٔ قابل
+  جاسازی ندارند، اما کانفیگ/اشتراک واقعی‌شان از بخش «سرورها» با sing-box داخل SV VPN
+  اجرا می‌شود. Orbot رسمی همچنان به‌صورت گزینهٔ جایگزین تور (باز کردن/نصب) در دسترس است؛
+  Lantern از ۱.۶.۰ به‌صورت هستهٔ داخلی Radiance اجرا می‌شود و دیگر میان‌بر اپ جداگانه
+  ندارد.
 - **تنظیمات**: اتصال خودکار در شروع برنامه، اتصال خودکار پس از روشن شدن گوشی، افزودن
   دکمهٔ Quick Settings، باز کردن تنظیمات VPN سیستم، مجوز اعلان.
-- **گزارش زندهٔ** هسته‌ها: sing-box، OpenVPN و هسته‌های داخلی WARP/Psiphon/Tor/Geph.
+- **گزارش زندهٔ** هسته‌ها: sing-box، OpenVPN و هسته‌های داخلی WARP/Psiphon/Tor/Geph/URnetwork/Lantern.
 - **اعلان و نصب آپدیت درون‌برنامه‌ای**: هنگام باز شدن برنامه و برگشتن به آن، فایل
   `update.json` از GitHub Releases خوانده می‌شود (اول از آینهٔ `gh-proxy.com` برای
   شبکه‌های ایران، بعد آدرس‌های رسمی GitHub و jsDelivr). اگر نسخهٔ منتشرشده جدیدتر باشد،
@@ -101,11 +118,17 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
   منابع عمومی و ناشناس (عمدتاً مخازن گیت‌هاب و جمع‌آورهای کانال‌های تلگرامی) گرفته
   می‌شوند؛ ممکن است کوتاه‌عمر، کند یا ناامن باشند و ترافیک شما را ثبت کنند. برای کارهای
   حساس از آن‌ها استفاده نکن. اتصال مطمئن با کانفیگ/اشتراک واقعی خودت، سرور OpenVPN
-  خودت، هسته‌های داخلی رایگان WARP/Psiphon/Tor/Geph یا Orbot برقرار می‌شود. هسته‌های
-  داخلی هم به اینترنت آزاد و عبور از فیلترینگ نیاز دارند؛ سرعت و پایداری آن‌ها به شبکهٔ
-  تو بستگی دارد. Tor معمولاً کند است و ممکن است چند دقیقه طول بکشد. Geph در اولین اجرا
-  باید پازل اثبات‌کار حساب رایگان را حل کند و فقط روی `arm64-v8a` و `armeabi-v7a` موجود
-  است؛ روی `x86_64` (مثلاً شبیه‌سازها) کارت Geph ناموجود نمایش داده می‌شود.
+  خودت، هسته‌های داخلی رایگان WARP/Psiphon/Tor/Geph/URnetwork/Lantern یا Orbot برقرار
+  می‌شود. هسته‌های داخلی هم به اینترنت آزاد و عبور از فیلترینگ نیاز دارند؛ سرعت و
+  پایداری آن‌ها به شبکهٔ تو بستگی دارد. Tor معمولاً کند است و ممکن است چند دقیقه طول
+  بکشد. Geph در اولین اجرا باید پازل اثبات‌کار حساب رایگان را حل کند و فقط روی
+  `arm64-v8a` و `armeabi-v7a` موجود است؛ روی `x86_64` (مثلاً شبیه‌سازها) کارت Geph
+  ناموجود نمایش داده می‌شود. **URnetwork و Lantern فقط روی `arm64-v8a`** هستند؛ روی
+  `armeabi-v7a` و `x86_64` کارتشان با پیام صادقانهٔ ناموجودی نمایش داده می‌شود. UX
+  URnetwork: ساخت حساب نیازمند پذیرش صریح قوانین URnetwork است، طرح رایگان سهمیهٔ روزانه
+  دارد و عبارت بازیابی و توکن حساب در حافظهٔ خصوصی برنامه (بدون رمزنگاری سخت‌افزاری)
+  ذخیره می‌شوند؛ اگر عبارت بازیابی را گم کنی راهی برای بازیابی حساب نیست. Lantern حساب
+  رایگان فوری را خود هسته می‌سازد و ممکن است در شبکهٔ فعلی به سرورهایش دسترسی نباشد.
 - کانال‌های تلگرامی (`t.me`) در ایران بدون VPN باز نمی‌شوند؛ به همین دلیل منابع اصلی از
   آینه‌های گیت‌هاب و jsDelivr خوانده می‌شوند و برای کانال‌ها علاوه بر `t.me/s/...` آینهٔ
   RSS هم امتحان می‌شود، ولی اگر هر دو در شبکهٔ تو فیلتر بودند دریافت مستقیم ناموفق
@@ -123,11 +146,12 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
 - **Mask VPN، Mami VPN و Argo VPN** متن‌باز نیستند و هسته یا API عمومی قابل جاسازی
   ندارند؛ SV VPN وانمود نمی‌کند که آن‌ها را جاسازی کرده است. اگر کانفیگ یا لینک اشتراک
   واقعی آن‌ها را داری، از تب «سرورها» وارد کن تا با sing-box داخل SV VPN اجرا شود.
-  **Lantern** نیز هستهٔ پروکسی قابل ساخت برای اندروید منتشر نکرده و کد اختصاصی نسخه‌های
-  قبلی در دسترس نیست؛ بنابراین فقط میان‌بر اپ رسمی آن وجود دارد. در مقابل Psiphon با
-  هستهٔ رسمی متن‌باز `psiphon-tunnel-core`، Tor با Arti/lyrebird، WARP با Aether و
-  Geph با `libgeph.so` رسمی داخل برنامه اجرا می‌شوند. هسته‌های داخلی روی `x86`
-  ۳۲بیتی پشتیبانی نمی‌شوند و حجم APK را به‌طور محسوس (چند ده مگابایت) افزایش می‌دهند.
+  در مقابل Psiphon با هستهٔ رسمی متن‌باز `psiphon-tunnel-core`، Tor با Arti/lyrebird،
+  WARP با Aether، Geph با `libgeph.so` رسمی، URnetwork با SDK رسمی آن و Lantern با هستهٔ
+  متن‌باز Radiance داخل برنامه اجرا می‌شوند. هسته‌های داخلی روی `x86` ۳۲بیتی پشتیبانی
+  نمی‌شوند؛ URnetwork و Lantern فقط `arm64-v8a` هستند و حجم APK را به‌طور محسوس (بیش از
+  ۱۰۰ مگابایت اضافه) افزایش می‌دهند. کد سازگارشدهٔ URnetwork/Lantern/Geph از MLM VPN
+  (GPL-3.0) اعتبار «Original developer: mlmvpn» را در خود دارد.
 - در اندروید هر لحظه فقط یک VPN می‌تواند فعال باشد؛ با اتصال OpenVPN، اتصال sing-box یا
   یکی از هسته‌های داخلی (و برعکس) یا Orbot قطع می‌شود.
 - بستهٔ نصبی با کلید debug ثابت SV VPN امضا شده است (برای استفادهٔ شخصی و آپدیت درجا
@@ -147,16 +171,18 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
 - مخزن میزبان آپدیت (`farojen212-collab/sv-vpn` در `lib/app_info.dart`) باید Public بماند
   تا برنامه بدون توکن بتواند `update.json` و APK را دریافت کند.
 - **مجوزها**: هسته‌های `sing_box`، `openvpn_flutter`، `Aether` (AGPL-3.0، شامل Tor/Arti
-  با مجوز BSD-3 و lyrebird با GPL-3.0) و `psiphon-tunnel-core` (GPL-3.0) متن‌باز هستند؛
+  با مجوز BSD-3 و lyrebird با GPL-3.0)، `psiphon-tunnel-core` (GPL-3.0) و Radiance/Lantern
+  (GPL-3.0) متن‌باز هستند؛ SDK رسمی URnetwork تحت MPL-2.0 است و پل‌های آن GPL-3.0؛
   کتابخانهٔ Geph 5 طبق README پروژه «عموماً MPL-2.0» و کتابخانه‌های سطح پایین آن
   «عموماً ISC» هستند (در `Cargo.toml` workspace مقدار `ISC` آمده و در درخت
   `geph-android` فایل ROOT LICENSE یافت نشد). در نتیجه توزیع این برنامه تحت **GPL-3.0**
-  است و متن کامل مجوزها، اعلان Geph، اعتبار MLM VPN و منابع داده در پوشهٔ
-  [`licenses/`](licenses/) قرار دارد.
+  است و متن کامل مجوزها، اعلان Geph/URnetwork/Lantern، اعتبار MLM VPN و منابع داده در
+  پوشهٔ [`licenses/`](licenses/) قرار دارد.
 
 ## ساخت و نصب
 
-پیش‌نیازها: Flutter 3.44+، JDK 17، Android SDK (platform 36، build-tools 36، NDK 28.2).
+پیش‌نیازها: Flutter 3.44+، JDK 17، Android SDK (platform 36، build-tools 36، NDK 28.2)
+و Go 1.27+ (برای ساخت هسته‌های URnetwork و Lantern؛ NDK clang برای Lantern لازم است).
 
 ```powershell
 flutter pub get
@@ -195,7 +221,19 @@ flutter build apk --release --no-pub
   `52d6b1441e398a70ce7b8825aea1db28616f673e02d68a7f61a5d4de80bf006a` بررسی و
   `libgeph.so` را برای `arm64-v8a` و `armeabi-v7a` در
   `android/build/generated/gephJniLibs/<abi>/` استخراج می‌کند. APK در
-  `android/build/geph-cache/` کش می‌شود و ورک‌فلو CI هر دو پوشهٔ کش را cache می‌کند.
+  `android/build/geph-cache/` کش می‌شود.
+- `prepareUrnetworkCore`: کد Go در `android/app/src/main/go/urnetwork-core/` را با SDK
+  رسمی URnetwork در commitهای ثابت (فهرست در `android/app/build.gradle.kts`) و
+  `CGO_ENABLED=0` برای `arm64-v8a` می‌سازد و `liburnetwork.so` را در
+  `android/build/generated/urnetworkJniLibs/arm64-v8a/` می‌گذارد. tarballها و کد
+  استخراج‌شده در `android/build/urnetwork-cache/` کش می‌شوند.
+- `prepareLanternCore`: پوشش `tool/lanternproxy/main.go` را روی Radiance در commit ثابت
+  `a70b98570fe123131679c5e298c8be68f0ce3073` با تگ‌های `novpn,...`، `CGO_ENABLED=1` و
+  NDK clang (لینک استاتیک libstdc++) برای `arm64-v8a` می‌سازد و `liblantern.so` را در
+  `android/build/generated/lanternJniLibs/arm64-v8a/` می‌گذارد. آرشیو و کد در
+  `android/build/lantern-cache/` کش می‌شوند. ورک‌فلو CI علاوه بر کش هسته‌ها، کش ماژول‌ها
+  و بیلد Go و NDK 28.2 را هم فراهم و وجود `liburnetwork.so`/`liblantern.so` و نبود وابستگی
+  `libc++_shared.so` را در APK بررسی می‌کند.
 
 APKها با `useLegacyPackaging = true` ساخته می‌شوند تا فایل‌های اجرایی هنگام نصب در
 `nativeLibraryDir` به‌صورت قابل اجرا استخراج شوند. متن مجوزها و اعلان‌ها در `licenses/`
@@ -310,24 +348,35 @@ APKها با `useLegacyPackaging = true` ساخته می‌شوند تا فای�
   اپ‌های رسمی و لینک‌ها، خواندن نسخه/ABI دستگاه، بررسی امضا و نسخهٔ APK و باز کردن
   نصب‌کنندهٔ اندروید با `FileProvider`؛ `baseVersionCode` سازگار با نسخه‌های قدیمی
 - `lib/services/embedded_cores_service.dart` + `android/app/src/main/kotlin/com/takwan/takvpn/EmbeddedCores.kt`
-  — راه‌اندازی هسته‌های داخلی WARP/Psiphon/Tor/Geph، بررسی آماده‌بودن SOCKS5 محلی،
-  اتصال sing-box به آن با مستثنا کردن بستهٔ خود برنامه از تونل، و پاک‌سازی پردازه‌های
-  فرزند
+  — راه‌اندازی هسته‌های داخلی WARP/Psiphon/Tor/Geph/URnetwork/Lantern، بررسی آماده‌بودن
+  SOCKS5 محلی، اتصال sing-box به آن با مستثنا کردن بستهٔ خود برنامه از تونل، و پاک‌سازی
+  پردازه‌های فرزند
 - `android/app/src/main/kotlin/com/takwan/takvpn/GephCore.kt` — پل Geph 5: ساخت/خواندن
   حساب بی‌نام با PoW، پیکربندی، کنترل RPC روی unix socket و پردازهٔ SOCKS5 محلی (با
   اقتباس از MLM VPN و اعتبار در سرآیند فایل)
+- `android/app/src/main/kotlin/com/takwan/takvpn/UrnetworkCore.kt` +
+  `android/app/src/main/go/urnetwork-core/` — پل URnetwork: ساخت/بازیابی حساب فوری با
+  پذیرش قوانین، ذخیرهٔ خصوصی عبارت بازیابی، خواندن DNS سیستم و پردازهٔ SOCKS5 (پل Go
+  سازگارشده از MLM VPN با اعتبار mlmvpn)
+- `android/app/src/main/kotlin/com/takwan/takvpn/LanternCore.kt` +
+  `tool/lanternproxy/main.go` — پل و پوشش Lantern روی Radiance (GPL-3.0): اجرای پردازهٔ
+  SOCKS5/HTTP با کنترل stdin و پروفایل خصوصی
 - `assets/free/shadowmere_seed.json` — snapshot ۱۸۶ کلید `ss://` فعال Shadowmere به‌عنوان
   منبع آفلاین Outline
+- `assets/free/amnezia_seed.json` — snapshot عمومی کانفیگ‌های WireGuard/AmneziaWG آمَنِزیا
+  به‌عنوان منبع آفلاین
 - `lib/screens/home_tab.dart` — صفحهٔ اصلی با کارت اتصال، دکمهٔ دایره‌ای، شبکهٔ آیکون‌ها،
   جست‌وجوی سریع، آمار، پینگ، بنر آپدیت و پشتیبانی
 - `lib/screens/root_shell.dart` — ناوبری شناور پایین و مدیریت اشتراک‌گذاری از تلگرام
 - `lib/screens/servers_tab.dart` — مدیریت کانفیگ‌ها، اشتراک‌ها و کانفیگ‌های رایگان
 - `lib/screens/openvpn_tab.dart` — مدیریت پروفایل‌های OpenVPN
-- `lib/screens/services_tab.dart` — هسته‌های داخلی رایگان (WARP/Psiphon/Tor/Geph)،
-  منابع رایگان یکپارچه، Orbot، Lantern رسمی و راهنمای Argo/Mask/Mami
+- `lib/screens/services_tab.dart` — هسته‌های داخلی رایگان
+  (WARP/Psiphon/Tor/Geph/URnetwork/Lantern)، منابع رایگان یکپارچه، Orbot و راهنمای
+  Argo/Mask/Mami
 - `lib/screens/logs_tab.dart` — گزارش‌ها، تنظیمات، به‌روزرسانی برنامه، ارتباط با
   سازنده و دربارهٔ برنامه/مجوزها
 - `tool/make_update_json.ps1` — ساخت `update.json` از APK یکپارچه برای انتشار دستی
 - `tool/make_icons.py` + `design/` — طراحی مادر آیکون (SVG/PNG) و ساخت `mipmap-*`های
   اندروید (آیکون قدیمی گردگوشه و لایهٔ foreground آیکون adaptive)
-- `licenses/` — متن مجوزها، اعلان Geph (MPL-2.0/ISC)، اعتبار MLM VPN و فهرست منابع
+- `licenses/` — متن مجوزها، اعلان Geph (MPL-2.0/ISC)، URnetwork (MPL-2.0)،
+  Radiance/Lantern (GPL-3.0)، اعتبار MLM VPN و فهرست منابع

@@ -13,6 +13,8 @@ Aether v2.5.0 آمده است در همین پوشه نگهداری می‌شو�
 | sing-box (هستهٔ lx) | 1.14.6-lx.43 | GPL-3.0 | <https://github.com/SagerNet/sing-box> |
 | OpenVPN for Android (ics-openvpn) / openvpn_flutter | طبق افزونهٔ Flutter | GPL | <https://github.com/schwabe/ics-openvpn> |
 | Geph 5 (`libgeph.so` رسمی و بدون تغییر) | 5.9.5 | عموماً MPL-2.0؛ کتابخانه‌های سطح پایین عموماً ISC | <https://github.com/geph-official/geph5> |
+| URnetwork SDK (داخل `liburnetwork.so`؛ پل Go: `android/app/src/main/go/urnetwork-core`) | SDK commit `a9197cdc58535131442ee683b1dc32096f0245aa` و ماژول‌های هم‌خانوادهٔ `urnetwork/connect`، `urnetwork/glog`، `urnetwork/goidenticons`، `urnetwork/gvisor` | SDK: MPL-2.0؛ پل Go اقتباس‌شده: GPL-3.0 | <https://github.com/urnetwork/sdk> |
+| Lantern / Radiance (داخل `liblantern.so`؛ پوشش: `tool/lanternproxy`) | commit `a70b98570fe123131679c5e298c8be68f0ce3073` | GPL-3.0 | <https://github.com/getlantern/radiance> |
 
 ## اعلان Geph
 
@@ -30,11 +32,39 @@ Aether v2.5.0 آمده است در همین پوشه نگهداری می‌شو�
   طراحی و کد GPL-3.0 پروژهٔ MLM VPN نوشته شده‌اند. SV VPN تحت GPL-3.0 توزیع می‌شود
   که با مجوز GPL-3.0 پروژهٔ MLM VPN سازگار است.
 
+## اعلان URnetwork
+
+- `liburnetwork.so` از کد پل Go در `android/app/src/main/go/urnetwork-core/` (سازگارشده با
+  SV VPN از `urnetwork-core` پروژهٔ MLM VPN، GPL-3.0، با اعتبار «Original developer:
+  mlmvpn») به‌همراه SDK رسمی URnetwork و ماژول‌های وابستهٔ آن در commitهای ثابت جدول بالا
+  ساخته می‌شود. SDK و ماژول‌های آن در زمان بیلد با تسک Gradle `prepareUrnetworkCore` دریافت
+  و وابستگی‌هایشان در `go.sum` قفل شده است؛ متن مجوز MPL-2.0 در `MPL-2.0.txt` قرار دارد.
+- URnetwork سرویس BringYour, Inc. است. SV VPN حساب URnetwork را فقط پس از پذیرش صریح
+  «قوانین خدمات URnetwork» (<https://ur.network/terms>) در برنامه می‌سازد. حساب فوری بدون
+  ایمیل/رمز عبور است و طرح رایگان آن سهمیهٔ دادهٔ روزانه دارد. عبارت بازیابی و توکن حساب
+  در حافظهٔ خصوصی برنامه (`takvpn_urnetwork` و `files/urnetwork/account/jwt`) نگهداری
+  می‌شوند و با سخت‌افزار رمزنگاری نمی‌شوند.
+- کد پل Go و پوشش Kotlin (`UrnetworkCore.kt`) بخشی از کد منبع GPL-3.0 همین مخزن‌اند؛
+  فایل اجرایی `liburnetwork.so` در گیت ذخیره نمی‌شود و در CI ساخته می‌شود.
+
+## اعلان Lantern / Radiance
+
+- `liblantern.so` از پوشش کوچک `tool/lanternproxy/main.go` (GPL-3.0) روی بک‌اند رسمی کلاینت
+  Lantern، یعنی `github.com/getlantern/radiance` در commit ثابت
+  `a70b98570fe123131679c5e298c8be68f0ce3073`، با تگ‌های `novpn` ساخته می‌شود. Radiance تحت
+  GPL-3.0 است و متن مجوز آن در `lyrebird-LICENSE-GPL3.txt` (متن کامل GPL-3.0) قرار دارد.
+- Radiance در اولین اجرا خودش یک حساب رایگان فوری می‌سازد و سرورها/شناسهٔ دستگاه را در
+  `files/lantern/profile` نگه می‌دارد؛ SV VPN هیچ حساب شخصی‌ای را داخل برنامه جاسازی نمی‌کند.
+  `liblantern.so` با NDK clang به‌صورت استاتیک به کتابخانهٔ استاندارد C++ لینک می‌شود و در
+  گیت ذخیره نمی‌شود.
+- پوشش Go و پل Kotlin (`LanternCore.kt`) بخشی از کد منبع GPL-3.0 همین مخزن‌اند.
+
 ## اعلان و اعتبار MLM VPN (بند ۷ مجوز GPLv3)
 
 رابط کاربری SV VPN (صفحهٔ اصلی، ناوبری شناور، کارت‌های هسته و چیدمان خدمات) با الهام و
-اقتباس از پروژهٔ **MLM VPN** بازطراحی شده و پل Geph نیز از کد آن اقتباس شده است. طبق شرط
-اعتبارسنجی (attribution) پروژهٔ MLM VPN در بند ۷ مجوز GPLv3:
+اقتباس از پروژهٔ **MLM VPN** بازطراحی شده و پل‌های Geph، URnetwork و Lantern (از جمله پوشش
+Go هستهٔ URnetwork) نیز از کد آن اقتباس شده‌اند. طبق شرط اعتبارسنجی (attribution) پروژهٔ
+MLM VPN در بند ۷ مجوز GPLv3:
 
 > **Original developer: mlmvpn** — <https://github.com/mlmvpn> —
 > <https://github.com/mlmvpn/mlmvpn_android>
@@ -52,6 +82,10 @@ SV VPN هیچ کانفیگ یا سرور رایگانی را جعل نمی‌ک�
   snapshot از ۱۸۶ کلید `ss://` فعال که در `assets/free/shadowmere_seed.json` به‌عنوان
   منبع آفلاین/جایگزین برای شبکه‌هایی که API در آن‌ها فیلتر است نگهداری می‌شود. کلیدهای
   Shadowsocks دادهٔ عمومی هستند و ممکن است ناپایدار یا ناشناس باشند.
+- **Amnezia (WireGuard/AmneziaWG)** — snapshot عمومی کانفیگ‌های WireGuard و AmneziaWG
+  (خروجی seed اپ عمومی Amnezia) که در `assets/free/amnezia_seed.json` به‌عنوان منبع
+  آفلاین نگهداری می‌شود و با sing-box-lx (با پشتیبانی AmneziaWG) تجزیه و با تست واقعی
+  HTTP آزمایش می‌شود. این کانفیگ‌ها دادهٔ عمومی و ممکن است ناپایدار یا ناشناس باشند.
 - **Mahsa NG** — فایل‌های اشتراک عمومی `mahsanet/MahsaFreeConfig` (شاخه‌های `mci` و
   `mtn`) در <https://github.com/mahsanet/MahsaFreeConfig>.
 - **OpenRay** — <https://github.com/sakha1370/OpenRay>
@@ -71,9 +105,8 @@ SV VPN هیچ کانفیگ یا سرور رایگانی را جعل نمی‌ک�
 
 **سرویس‌های بدون هستهٔ متن‌باز قابل جاسازی:** Argo VPN، Mask VPN و Mami VPN متن‌باز
 نیستند و هسته/API عمومی قابل جاسازی ندارند؛ SV VPN فقط کانفیگ‌ها و اشتراک‌های واقعی
-واردشده توسط کاربر را با sing-box اجرا می‌کند. Lantern نیز هستهٔ پروکسی قابل ساخت برای
-اندروید منتشر نکرده و کد اختصاصی نسخه‌های قبلی در دسترس نیست؛ بنابراین فقط میان‌بر اپ
-رسمی آن در برنامه قرار دارد.
+واردشده توسط کاربر را با sing-box اجرا می‌کند. Lantern اما در SV VPN 1.6.0 با هستهٔ متن‌باز
+Radiance (GPL-3.0) داخل برنامه اجرا می‌شود.
 
 ## فایل‌های این پوشه
 
@@ -84,10 +117,12 @@ SV VPN هیچ کانفیگ یا سرور رایگانی را جعل نمی‌ک�
 - `psiphon-tunnel-core-LICENSE.txt` — متن GPL-3.0 برای psiphon-tunnel-core
 - `psiphon-tunnel-core-THIRD-PARTY-NOTICES.txt` — اعلان‌های شخص ثالث Psiphon
 - `THIRD-PARTY-NOTICES.txt` — اعلان‌های شخص ثالث Aether و کتابخانه‌های Rust/Go همراه آن
-- `MPL-2.0.txt` — متن Mozilla Public License 2.0 (اعلان Geph 5)
+- `MPL-2.0.txt` — متن Mozilla Public License 2.0 (اعلان Geph 5 و SDK URnetwork)
 - `ISC.txt` — متن ISC License (کتابخانه‌های سطح پایین Geph 5)
+- `lyrebird-LICENSE-GPL3.txt` — متن کامل GNU General Public License v3 (lyrebird و Radiance/Lantern)
 
-این فایل‌های اجرایی (Aether، psiphon-tunnel-core، lyrebird و Geph) در مخزن گیت ذخیره
-نمی‌شوند؛ تسک‌های Gradle با نام‌های `prepareAetherCore` و `prepareGephCore` آن‌ها را از
-انتشارهای رسمی دریافت و پس از بررسی SHA-256 داخل APK یکپارچه قرار می‌دهند. کد منبع
-همهٔ هسته‌های بالا از لینک‌های جدول در دسترس است.
+این فایل‌های اجرایی (Aether، psiphon-tunnel-core، lyrebird، Geph، URnetwork و Lantern) در
+مخزن گیت ذخیره نمی‌شوند؛ تسک‌های Gradle با نام‌های `prepareAetherCore`، `prepareGephCore`،
+`prepareUrnetworkCore` و `prepareLanternCore` آن‌ها را از انتشارهای رسمی/commitهای ثابت
+دریافت یا با Go/NDK می‌سازند و داخل APK یکپارچه قرار می‌دهند. کد منبع همهٔ هسته‌های بالا
+از لینک‌های جدول در دسترس است.
