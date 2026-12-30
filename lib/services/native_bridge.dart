@@ -121,6 +121,20 @@ class NativeBridge {
     }
   }
 
+  /// Active network snapshot for Internet Radar. Contains only coarse facts:
+  /// `online`, `netType` (`wifi`/`cell`/`ethernet`/`other`), `operator` (mobile
+  /// only), `metered`, `validated`, `captive`, `privateDns`, `hasV4`, `hasV6`
+  /// and `vpnActive`. No SSID, IP address or resolver answer is returned.
+  static Future<Map<String, dynamic>?> networkInfo() async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>('networkInfo');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Snapshot of the embedded cores (WARP / Psiphon / Tor): availability per
   /// kind, current phase (`idle`, `starting`, `ready`, `error`), kind, port,
   /// progress percent, error code, and the bounded log tail.

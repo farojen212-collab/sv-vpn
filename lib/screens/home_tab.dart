@@ -7,10 +7,14 @@ import '../app_info.dart';
 import '../app_state.dart';
 import '../services/embedded_cores_service.dart';
 import '../services/native_bridge.dart';
+import '../services/radar/radar_controller.dart';
+import '../services/radar/radar_models.dart';
+import '../services/radar/radar_score.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import 'radar_screen.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key, required this.app});
@@ -291,6 +295,17 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openRadar() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RadarScreen(app: widget.app),
+      ),
+    );
+    // The radar entry's subtitle/badge reflect the latest run; refresh once
+    // the screen is closed (the progress card inside updates live anyway).
+    if (mounted) setState(() {});
+  }
+
   void _showContactDialog() {
     showDialog<void>(
       context: context,
@@ -379,12 +394,25 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * 0.72,
               ),
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-                border: Border.fromBorderSide(
-                  BorderSide(color: AppColors.borderStrong),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xF21B2B4A), Color(0xF20A1122)],
                 ),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.16),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 30,
+                    offset: const Offset(0, -8),
+                  ),
+                ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -487,7 +515,25 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     final openvpn = widget.app.openvpn;
     final fc = widget.app.freeConfigs;
     final updates = widget.app.updates;
+    final radar = widget.app.radar;
     final actions = <_QuickActionData>[];
+
+    // The Internet Radar sits first: it is the quickest way to find out which
+    // method actually works on this line.
+    actions.add(
+      _QuickActionData(
+        label: 'رادار اینترنت',
+        subtitle: radar.running
+            ? 'در حال بررسی'
+            : radar.run?.finishedAt != null
+                ? 'نتایج بررسی'
+                : 'کدام روش کار می‌کند؟',
+        icon: Icons.radar_rounded,
+        colors: const [Color(0xFF4F46E5), Color(0xFF22D3EE)],
+        badgeColor: radar.running ? AppColors.warning : null,
+        onTap: _openRadar,
+      ),
+    );
 
     for (final kind in EmbeddedCoreKind.values) {
       final colors = switch (kind) {
@@ -704,6 +750,8 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                     const SizedBox(height: 12),
                     _OpenVpnBanner(app: widget.app),
                   ],
+                  const SizedBox(height: 14),
+                  _RadarEntryCard(radar: widget.app.radar, onTap: _openRadar),
                   if (connected) ...[
                     const SizedBox(height: 14),
                     const _StatsCard(),
@@ -840,6 +888,209 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         ),
         StatusPill(label: label, color: color),
       ],
+    );
+  }
+}
+
+/// Home entry for the Internet Radar: shows the latest suggestion for this
+/// network (when there is one) and updates live while the radar measures.
+class _RadarEntryCard extends StatelessWidget {
+  const _RadarEntryCard({required this.radar, required this.onTap});
+
+  final RadarController radar;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: radar,
+      builder: (context, _) {
+        final run = radar.run;
+        final running = radar.running;
+        final restoring = radar.restoring;
+        RadarSummaryData? summary;
+        if (run != null) {
+          summary = radarBuildSummary(
+            methods: run.methods.values,
+            info: radarMethodInfo,
+            lineV4: run.line.v4 != FamState.none,
+            lineV6: run.line.v6 != FamState.none,
+            history: radar.historyFor(run.netKey, excludeRunId: run.id),
+          );
+        }
+        final best = summary?.best;
+        final healthy =
+            run?.methods.values.where((m) => m.status.healthy).length ?? 0;
+        final failed =
+            run?.methods.values.where((m) => m.status == RadarStatus.failed).length ??
+                0;
+
+        final String subtitle;
+        final String trailing;
+        if (running) {
+          subtitle = 'در حال بررسی روش‌ها روی خط اینترنت شما…';
+          trailing = 'در حال بررسی';
+        } else if (restoring) {
+          subtitle = 'در حال وصل‌کردن دوبارهٔ اتصال قبلی…';
+          trailing = 'صبر کن';
+        } else if (run != null) {
+          final net = run.netLabel.trim().isEmpty ? 'این شبکه' : run.netLabel;
+          if (best != null) {
+            subtitle = 'بهترین انتخاب روی «$net»: ${radarMethodTitle(best)}';
+          } else if (run.finishedAt != null) {
+            subtitle = healthy > 0
+                ? '$healthy روش سالم و $failed ناموفق — جزئیات را ببین'
+                : 'هنوز روشی پیدا نشد؛ ببین هر کدام چرا';
+          } else {
+            subtitle = 'کدام روش روی اینترنت شما کار می‌کند؟';
+          }
+          trailing = run.partial ? 'ادامه بده' : 'نتایج';
+        } else {
+          subtitle = 'کدام روش روی اینترنت شما کار می‌کند؟ در چند دقیقه ببین.';
+          trailing = 'شروع';
+        }
+
+        return AppCard(
+          onTap: onTap,
+          radius: 24,
+          padding: const EdgeInsets.all(14),
+          borderColor: AppColors.cyan.withValues(alpha: 0.32),
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [
+              const Color(0xFF4F46E5).withValues(alpha: 0.26),
+              const Color(0xFF22D3EE).withValues(alpha: 0.10),
+              Colors.white.withValues(alpha: 0.02),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [Color(0xFF4F46E5), Color(0xFF22D3EE)],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF4F46E5).withValues(alpha: 0.45),
+                      blurRadius: 18,
+                      offset: const Offset(0, 7),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.radar_rounded,
+                  color: Colors.white,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'رادار اینترنت',
+                          style: TextStyle(
+                            fontFamily: 'Vazirmatn',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: const Text(
+                            'جدید',
+                            style: TextStyle(
+                              fontFamily: 'Vazirmatn',
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.cyan,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(fontSize: 11.5, height: 1.5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.14),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (running)
+                      const SizedBox(
+                        width: 11,
+                        height: 11,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: AppColors.cyan,
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.radar_rounded,
+                        size: 13,
+                        color: AppColors.cyan,
+                      ),
+                    const SizedBox(width: 5),
+                    Text(
+                      trailing,
+                      style: const TextStyle(
+                        fontFamily: 'Vazirmatn',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -1129,23 +1380,37 @@ class _HeroCard extends StatelessWidget {
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: connected
-              ? const [Color(0xFF0D2444), Color(0xFF081226)]
-              : const [Color(0xFF111D3C), Color(0xFF080F22)],
+              ? const [
+                  Color(0xFF12325F),
+                  Color(0xFF0B1B38),
+                  Color(0xFF070E1E),
+                ]
+              : const [
+                  Color(0xFF16264A),
+                  Color(0xFF0C1630),
+                  Color(0xFF070D1B),
+                ],
         ),
         border: Border.all(
           color: connected
-              ? AppColors.primary.withValues(alpha: 0.55)
-              : AppColors.border,
+              ? AppColors.primaryBright.withValues(alpha: 0.50)
+              : Colors.white.withValues(alpha: 0.14),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
             color: (connected ? AppColors.primary : Colors.black)
-                .withValues(alpha: connected ? 0.22 : 0.28),
-            blurRadius: connected ? 44 : 24,
+                .withValues(alpha: connected ? 0.30 : 0.34),
+            blurRadius: connected ? 48 : 28,
             spreadRadius: connected ? 2 : 0,
-            offset: const Offset(0, 12),
+            offset: const Offset(0, 14),
           ),
+          if (connected)
+            BoxShadow(
+              color: AppColors.cyan.withValues(alpha: 0.10),
+              blurRadius: 30,
+              offset: const Offset(0, -4),
+            ),
         ],
       ),
       child: Column(
@@ -1202,77 +1467,109 @@ class _HeroCard extends StatelessWidget {
             onTap: (busy && !embeddedStarting && !embeddedStopping)
                 ? null
                 : onToggle,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOut,
-              width: 150,
-              height: 150,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: (connected ? AppColors.primary : AppColors.primaryBright)
-                    .withValues(alpha: 0.06),
-                border: Border.all(
-                  color: (connected ? AppColors.primary : AppColors.primaryBright)
-                      .withValues(alpha: connected ? 0.28 : 0.14),
-                ),
-              ),
-              child: Center(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeOut,
-                  width: 122,
-                  height: 122,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: connected
-                        ? const LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                          )
-                        : const LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [Color(0xFF1B3A7A), Color(0xFF0F1F42)],
-                          ),
-                    border: Border.all(
-                      color: connected
-                          ? Colors.white.withValues(alpha: 0.25)
-                          : AppColors.primary.withValues(alpha: 0.5),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (connected
-                                ? AppColors.primary
-                                : AppColors.primaryBright)
-                            .withValues(alpha: connected ? 0.5 : 0.18),
-                        blurRadius: connected ? 34 : 22,
-                        spreadRadius: connected ? 2 : 0,
+            child: SizedBox(
+              width: 178,
+              height: 174,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Soft radial halo behind the button.
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOut,
+                    width: 174,
+                    height: 174,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          (connected ? AppColors.cyan : AppColors.primaryBright)
+                              .withValues(alpha: connected ? 0.28 : 0.12),
+                          Colors.transparent,
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                  child: Center(
-                    child: busy
-                        ? SizedBox(
-                            width: 42,
-                            height: 42,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 3.2,
-                              color: connected ? Colors.white : AppColors.primaryBright,
+                  // Thin outer orbit ring.
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOut,
+                    width: 152,
+                    height: 152,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (connected
+                              ? AppColors.primary
+                              : AppColors.primaryBright)
+                          .withValues(alpha: 0.05),
+                      border: Border.all(
+                        color: (connected
+                                ? AppColors.cyan
+                                : AppColors.primaryBright)
+                            .withValues(alpha: connected ? 0.30 : 0.15),
+                      ),
+                    ),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOut,
+                    width: 122,
+                    height: 122,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: connected
+                          ? const LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+                            )
+                          : const LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [Color(0xFF1E4088), Color(0xFF0F1F42)],
                             ),
-                          )
-                        : Icon(
-                            connected
-                                ? Icons.power_settings_new_rounded
-                                : Icons.shield_outlined,
-                            size: 54,
-                            color: connected
-                                ? Colors.white
-                                : AppColors.primaryBright,
-                          ),
+                      border: Border.all(
+                        color: connected
+                            ? Colors.white.withValues(alpha: 0.28)
+                            : AppColors.primaryBright
+                                .withValues(alpha: 0.45),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (connected
+                                  ? AppColors.primary
+                                  : AppColors.primaryBright)
+                              .withValues(alpha: connected ? 0.55 : 0.20),
+                          blurRadius: connected ? 38 : 24,
+                          spreadRadius: connected ? 2 : 0,
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: busy
+                          ? SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 3.2,
+                                color: connected
+                                    ? Colors.white
+                                    : AppColors.primaryBright,
+                              ),
+                            )
+                          : Icon(
+                              connected
+                                  ? Icons.power_settings_new_rounded
+                                  : Icons.shield_outlined,
+                              size: 54,
+                              color: connected
+                                  ? Colors.white
+                                  : AppColors.primaryBright,
+                            ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -1888,16 +2185,27 @@ class _QuickSearchPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(99),
         onTap: onTap,
         child: Container(
-          height: 46,
+          height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: AppColors.surface,
             borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: AppColors.border),
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xCC1B2B4A), Color(0xA6101A30)],
+            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.30),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
           child: Row(
             children: [
-              const Icon(Icons.search_rounded, color: AppColors.muted, size: 20),
+              const Icon(Icons.search_rounded, color: AppColors.cyan, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -2014,18 +2322,44 @@ class _NoticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      color: AppColors.primary.withValues(alpha: 0.06),
-      borderColor: AppColors.primary.withValues(alpha: 0.20),
+      gradient: LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [
+          AppColors.primary.withValues(alpha: 0.14),
+          AppColors.accent.withValues(alpha: 0.06),
+          Colors.white.withValues(alpha: 0.02),
+        ],
+      ),
+      borderColor: AppColors.primary.withValues(alpha: 0.28),
       padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.verified_user_outlined, color: AppColors.primary, size: 20),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: AppColors.primary.withValues(alpha: 0.16),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.30),
+              ),
+            ),
+            child: const Icon(
+              Icons.verified_user_outlined,
+              color: AppColors.primaryBright,
+              size: 19,
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگ‌های رایگان از منابع عمومی واقعی (Outline/Shadowmere، Mahsa NG، OpenRay، V2ray-Collector، Kingo و کانال‌های تلگرام) دریافت و با تست واقعی فیلتر می‌شوند؛ می‌توانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از هسته‌های داخلی رایگان WARP، Psiphon، Tor و Geph (بدون حساب) استفاده کنی.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.7),
+              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگ‌های رایگان از منابع عمومی واقعی (Outline/Shadowmere، Mahsa NG، OpenRay، V2ray-Collector، Kingo و کانال‌های تلگرام) دریافت و با تست واقعی فیلتر می‌شوند؛ می‌توانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از هسته‌های داخلی رایگان WARP، Psiphon، Tor، Geph و Lantern (بدون حساب) و URnetwork (بعد از ساخت حساب) و «رادار اینترنت» برای پیدا کردن روش سالم روی خط خودت استفاده کنی.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(height: 1.7),
             ),
           ),
         ],

@@ -4,12 +4,18 @@ import 'package:flutter/material.dart';
 /// one-tap VPN dashboards): near-black navy background, layered blue surfaces
 /// and a bright blue primary with cyan/violet accents.
 abstract final class AppColors {
-  static const bg = Color(0xFF050A17);
-  static const bgSoft = Color(0xFF091125);
-  static const surface = Color(0xFF0C1630);
-  static const surfaceHigh = Color(0xFF13224A);
+  static const bg = Color(0xFF050810);
+  static const bgSoft = Color(0xFF0A1122);
+  static const surface = Color(0xFF0D1730);
+  static const surfaceHigh = Color(0xFF152447);
   static const border = Color(0x1AFFFFFF);
   static const borderStrong = Color(0x38FFFFFF);
+
+  /// Rim/border and top sheen used by the frosted-glass cards.
+  static const glassBorder = Color(0x26FFFFFF);
+  static const glassTop = Color(0xCC1B2B4A);
+  static const glassBottom = Color(0xA6101A30);
+
   static const primary = Color(0xFF3B82F6);
   static const primaryBright = Color(0xFF60A5FA);
   static const cyan = Color(0xFF22D3EE);
@@ -17,7 +23,7 @@ abstract final class AppColors {
   static const success = Color(0xFF34D399);
   static const danger = Color(0xFFFB7185);
   static const warning = Color(0xFFFBBF24);
-  static const muted = Color(0xFF8DA2C0);
+  static const muted = Color(0xFF93A7C6);
 }
 
 ThemeData buildAppTheme() {

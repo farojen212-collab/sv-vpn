@@ -1,7 +1,7 @@
 name: takvpn
 description: "SV VPN - unified free VPN client (sing-box, OpenVPN, built-in WARP/Psiphon/Tor/Geph/URnetwork/Lantern, Outline/Shadowmere, Amnezia and Mahsa NG configs, Orbot)."
 publish_to: 'none'
-version: 1.6.0+6004
+version: 1.7.0+6005
 
 environment:
   sdk: ^3.12.2

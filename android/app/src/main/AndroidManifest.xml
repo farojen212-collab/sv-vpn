@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed to hand downloaded updates to the Android package installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets Internet Radar read the active network type/operator/validated state. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Internet Radar tests each method's local proxy without creating a VPN;
+         sing-box's proxy-only mode runs in SingBoxProxyService (specialUse). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application
         android:label="SV VPN"
         android:name="${applicationName}"
@@ -34,6 +39,16 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <!-- Proxy-only mode of sing-box (no TUN/VPN): Internet Radar starts a
+             tested server's outbound on 127.0.0.1 and probes it directly. -->
+        <service
+            android:name="com.qusadprod.sing_box.service.SingBoxProxyService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="proxy" />
+        </service>
         <!-- Shares the downloaded update APK with the package installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

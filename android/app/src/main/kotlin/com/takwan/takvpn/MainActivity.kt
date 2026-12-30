@@ -1,13 +1,17 @@
 package com.takwan.takvpn
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -103,6 +107,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "getAppVersion" -> result.success(getAppVersion())
                     "getAbi" -> result.success(getAbi())
+                    "networkInfo" -> result.success(networkInfo())
                     "prepareUpdateFile" -> result.success(prepareUpdateFile())
                     "canInstallPackages" -> result.success(canInstallPackages())
                     "installUpdate" -> {
@@ -202,6 +207,107 @@ class MainActivity : FlutterActivity() {
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    // --- Internet Radar line snapshot --------------------------------------
+
+    /**
+     * What the system already knows about the active network, with no traffic
+     * and nothing identifying kept (no SSID, no IP address). Used by the
+     * Internet Radar only while our own VPN is not running.
+     */
+    @Suppress("DEPRECATION")
+    private fun networkInfo(): Map<String, Any?> {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val activeNetwork = cm.activeNetwork
+            val activeCaps = activeNetwork?.let { cm.getNetworkCapabilities(it) }
+            val vpn = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            // With a VPN active, activeNetwork is the VPN's TUN. Read the
+            // phone's real line from the underlying physical network instead,
+            // so the Radar's line facts and history stay attached to the
+            // actual network. Still no SSID, IP address or identifier is kept.
+            val network = if (vpn) {
+                cm.allNetworks
+                    .filter { it != activeNetwork }
+                    .mapNotNull { n ->
+                        val c = cm.getNetworkCapabilities(n) ?: return@mapNotNull null
+                        if (!c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                            return@mapNotNull null
+                        }
+                        if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                            return@mapNotNull null
+                        }
+                        val physical = c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                            c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                            c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                        val score = (if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 2 else 0) +
+                            (if (physical) 1 else 0)
+                        n to score
+                    }
+                    .maxByOrNull { it.second }
+                    ?.first ?: activeNetwork
+            } else {
+                activeNetwork
+            }
+            val caps = network?.let { cm.getNetworkCapabilities(it) }
+            val lp = network?.let { cm.getLinkProperties(it) }
+            val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val cell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            val ethernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+            val hasV4 = lp?.linkAddresses?.any {
+                it.address is java.net.Inet4Address && !it.address.isLoopbackAddress
+            } == true
+            val hasV6 = lp?.linkAddresses?.any {
+                it.address is java.net.Inet6Address &&
+                    !it.address.isLoopbackAddress &&
+                    !it.address.isLinkLocalAddress
+            } == true
+            val operator = if (cell) {
+                runCatching {
+                    val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                    operatorName(tm?.networkOperator, tm?.networkOperatorName)
+                }.getOrNull()
+            } else {
+                null
+            }
+            mapOf(
+                "online" to (network != null),
+                "netType" to when {
+                    network == null -> null
+                    wifi -> "wifi"
+                    cell -> "cell"
+                    ethernet -> "ethernet"
+                    else -> "other"
+                },
+                "operator" to operator,
+                "metered" to caps?.let {
+                    !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                },
+                "validated" to caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                "captive" to caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+                "privateDns" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    lp?.isPrivateDnsActive
+                } else {
+                    null
+                },
+                "hasV4" to hasV4,
+                "hasV6" to hasV6,
+                "vpnActive" to vpn,
+            )
+        } catch (_: Exception) {
+            mapOf("online" to false, "vpnActive" to false)
+        }
+    }
+
+    private fun operatorName(mccMnc: String?, display: String?): String? {
+        val code = mccMnc?.trim().orEmpty()
+        return when (code) {
+            "43211" -> "MCI"
+            "43235", "43270" -> "Irancell"
+            "43220" -> "Rightel"
+            else -> display?.trim()?.takeIf { it.isNotEmpty() }
         }
     }
 

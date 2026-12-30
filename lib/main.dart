@@ -48,6 +48,7 @@ Future<void> main() async {
     await app.embedded.init();
     await app.freeConfigs.init();
     await app.updates.init();
+    await app.radar.init();
     // Daily refresh of public Telegram configs; it skips itself while a VPN
     // is active and retries when the tunnel disconnects.
     unawaited(app.freeConfigs.syncIfDue());

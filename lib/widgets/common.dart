@@ -25,13 +25,37 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final customFill = color != null || gradient != null;
     final content = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: gradient == null ? (color ?? AppColors.surface) : null,
-        gradient: gradient,
+        color: gradient == null ? color : null,
+        gradient: gradient ??
+            (customFill
+                ? null
+                : const LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [AppColors.glassTop, AppColors.glassBottom],
+                  )),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: borderColor ?? AppColors.border),
+        border: Border.all(
+          color: borderColor ?? (customFill ? AppColors.border : AppColors.glassBorder),
+        ),
+        boxShadow: customFill
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.38),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+                BoxShadow(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  blurRadius: 2,
+                  offset: const Offset(0, -1),
+                ),
+              ],
       ),
       child: child,
     );
@@ -375,7 +399,8 @@ Future<bool> confirmAction(
   return result ?? false;
 }
 
-/// Subtle top gradient glow used behind page content.
+/// Transparent page wrapper. The animated aurora lights live once, behind the
+/// whole shell, so tabs only add a very soft top sheen to settle text.
 class PageBackground extends StatelessWidget {
   const PageBackground({super.key, required this.child});
 
@@ -386,17 +411,18 @@ class PageBackground extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [
-                  AppColors.primary.withValues(alpha: 0.07),
-                  AppColors.bg.withValues(alpha: 0.0),
-                  AppColors.accent.withValues(alpha: 0.05),
-                ],
-                stops: const [0.0, 0.45, 1.0],
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppColors.bg.withValues(alpha: 0.25),
+                    AppColors.bg.withValues(alpha: 0.0),
+                  ],
+                  stops: const [0.0, 0.18],
+                ),
               ),
             ),
           ),

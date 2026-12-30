@@ -91,6 +91,24 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
 /// so the card that started it can show what went wrong.
 enum EmbeddedPhase { idle, starting, connected, stopping, error }
 
+/// Result of starting an embedded core for the Internet Radar's proxy-only
+/// test (the native core with its loopback SOCKS5 port, no sing-box TUN and no
+/// VPN service involved).
+class CoreTestOutcome {
+  const CoreTestOutcome.ready(int this.port)
+      : ok = true,
+        code = null,
+        message = null;
+  const CoreTestOutcome.failed(String this.code, String this.message)
+      : ok = false,
+        port = null;
+
+  final bool ok;
+  final int? port;
+  final String? code;
+  final String? message;
+}
+
 /// Runs the embedded cores through the Kotlin bridge, waits for their loopback
 /// SOCKS5 port to answer, then connects sing-box to it so the whole device is
 /// tunnelled through that core.
@@ -155,6 +173,10 @@ class EmbeddedCoresService extends ChangeNotifier {
       _phase == EmbeddedPhase.stopping;
 
   bool isAvailable(EmbeddedCoreKind kind) => _available[kind] ?? false;
+
+  /// The user-facing reason a core is unavailable on this device/build.
+  String unavailableMessageFor(EmbeddedCoreKind kind) =>
+      _unavailableMessage(kind);
   bool isKindConnected(EmbeddedCoreKind kind) =>
       _phase == EmbeddedPhase.connected && _kind == kind;
   bool isKindStarting(EmbeddedCoreKind kind) =>
@@ -163,6 +185,101 @@ class EmbeddedCoresService extends ChangeNotifier {
       _phase == EmbeddedPhase.stopping && _kind == kind;
   bool isKindError(EmbeddedCoreKind kind) =>
       _phase == EmbeddedPhase.error && _kind == kind;
+
+  /// Starts an embedded core for the Internet Radar's proxy-only test: only
+  /// the native core runs (with its loopback SOCKS5 port), without sing-box,
+  /// without touching this service's phase or the VPN. The caller must always
+  /// call [stopCoreForTest] when done. The radar tests one embedded core at a
+  /// time because the native side holds a single session.
+  Future<CoreTestOutcome> startCoreForTest(
+    EmbeddedCoreKind kind, {
+    bool Function()? cancelled,
+  }) async {
+    if (!_loaded) {
+      try {
+        final st = await NativeBridge.embeddedStatus();
+        if (st != null) _applyNativeStatus(st);
+        _loaded = true;
+      } catch (_) {}
+    }
+    if (!isAvailable(kind)) {
+      return CoreTestOutcome.failed('unavailable', _unavailableMessage(kind));
+    }
+    if (isActive) {
+      return const CoreTestOutcome.failed(
+        'busy',
+        'اتصال فعلی برنامه هنوز بسته نشده است؛ چند لحظهٔ دیگر دوباره تلاش کن.',
+      );
+    }
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+    if (cancelled?.call() ?? false) {
+      return const CoreTestOutcome.failed('cancelled', 'اتصال لغو شد.');
+    }
+    final started = await NativeBridge.embeddedStart(kind.id);
+    if (started == null || started['ok'] != true) {
+      final code = (started?['error'] as String?) ?? 'start_failed';
+      try {
+        await NativeBridge.embeddedStop();
+      } catch (_) {}
+      return CoreTestOutcome.failed(code, _friendlyNativeError(code));
+    }
+    // Geph's first run solves a proof-of-work registration puzzle on the phone
+    // (up to 9 minutes natively) before connecting, so allow a generous window.
+    final timeout = switch (kind) {
+      EmbeddedCoreKind.psiphon => const Duration(seconds: 200),
+      EmbeddedCoreKind.geph => const Duration(minutes: 15),
+      EmbeddedCoreKind.urnetwork => const Duration(minutes: 15),
+      EmbeddedCoreKind.lantern => const Duration(minutes: 10),
+      _ => const Duration(seconds: 320),
+    };
+    final deadline = DateTime.now().add(timeout);
+    while (true) {
+      if (cancelled?.call() ?? false) {
+        await stopCoreForTest();
+        return const CoreTestOutcome.failed('cancelled', 'اتصال لغو شد.');
+      }
+      if (DateTime.now().isAfter(deadline)) {
+        await stopCoreForTest();
+        return CoreTestOutcome.failed('timeout', _friendlyNativeError('timeout'));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (cancelled?.call() ?? false) {
+        await stopCoreForTest();
+        return const CoreTestOutcome.failed('cancelled', 'اتصال لغو شد.');
+      }
+      Map<String, dynamic>? st;
+      try {
+        st = await NativeBridge.embeddedStatus();
+      } catch (_) {
+        st = null;
+      }
+      if (st == null) continue;
+      final nativePhase = st['phase'] as String? ?? 'idle';
+      final nativeKind = embeddedKindFromId(st['kind'] as String?);
+      if (nativeKind != null && nativeKind != kind) continue;
+      if (nativePhase == 'ready') {
+        final p = (st['port'] as num?)?.toInt();
+        if (p != null && p > 0) return CoreTestOutcome.ready(p);
+      } else if (nativePhase == 'error') {
+        final code = (st['error'] as String?) ?? 'core_exited';
+        await stopCoreForTest();
+        return CoreTestOutcome.failed(code, _friendlyNativeError(code));
+      } else if (nativePhase == 'idle') {
+        await stopCoreForTest();
+        return CoreTestOutcome.failed('stopped', _friendlyNativeError('stopped'));
+      }
+    }
+  }
+
+  /// Stops a core started with [startCoreForTest] without touching sing-box or
+  /// this service's own state.
+  Future<void> stopCoreForTest() async {
+    try {
+      await NativeBridge.embeddedStop();
+    } catch (_) {}
+  }
 
   /// Short Persian status line while the current core is connecting.
   String? get progressText {

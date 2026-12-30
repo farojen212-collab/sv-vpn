@@ -237,7 +237,7 @@ jobs:
               "",
               "این تنها APK جهانی (universal) نسخه است و جای سه APK جداگانهٔ قبلی را گرفته؛ روی نسخه‌های ۱.۴.۱ و قدیمی‌تر به‌صورت درجا آپدیت می‌شود.",
               "",
-              "اعتبار و مجوزها: URnetwork با SDK رسمی (MPL-2.0) و کد سازگار از MLM VPN — Original developer: mlmvpn — و Lantern با هستهٔ Radiance (GPL-3.0). جزئیات در پوشهٔ licenses مخزن آمده است.",
+              "اعتبار و مجوزها: رابط کاربری و «رادار اینترنت» با الهام و اقتباس از MLM VPN و MLM Scout (GPL-3.0) — Original developer: mlmvpn — https://github.com/mlmvpn/mlmvpn_android؛ URnetwork با SDK رسمی (MPL-2.0) و کد سازگار از MLM VPN؛ Lantern با هستهٔ Radiance (GPL-3.0). جزئیات در پوشهٔ licenses مخزن آمده است.",
               "",
               "APK با کلید ثابت SV VPN امضا شده است. برای نصب آپدیت درون‌برنامه‌ای، اجازه «نصب برنامه‌های ناشناس» را به SV VPN بدهید.",
           ]

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'services/embedded_cores_service.dart';
 import 'services/free_configs_service.dart';
 import 'services/openvpn_controller.dart';
+import 'services/radar/radar_controller.dart';
 import 'services/update_service.dart';
 
 /// Shared UI/app state: current tab, revision counter for server changes,
@@ -20,15 +21,22 @@ class AppState extends ChangeNotifier {
       freeConfigs: freeConfigs,
       onServersChanged: serversChanged,
     );
+    radar = RadarController(
+      openvpn: openvpn,
+      embedded: embedded,
+      freeConfigs: freeConfigs,
+    );
     // Daily sync / probing must not run while an embedded core is starting or
-    // connected, otherwise the probe core competes with the tunnel.
-    freeConfigs.isBusy = () => embedded.isActive;
+    // connected, or while the Internet Radar is measuring the line, otherwise
+    // the probe core competes with the tunnel / skews the radar's numbers.
+    freeConfigs.isBusy = () => embedded.isActive || radar.running || radar.restoring;
     updates = UpdateService();
   }
 
   late final OpenVpnController openvpn;
   late final FreeConfigsService freeConfigs;
   late final EmbeddedCoresService embedded;
+  late final RadarController radar;
   late final UpdateService updates;
 
   int _tab = 0;

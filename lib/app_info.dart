@@ -4,7 +4,7 @@
 /// The installed version is also read from Android at runtime, so the update
 /// check always compares against the real installed version.
 const String kAppName = 'SV VPN';
-const String kAppVersionName = '1.6.0';
+const String kAppVersionName = '1.7.0';
 
 /// Version code from `pubspec.yaml`, published as `update.json.versionCode`.
 ///
@@ -14,8 +14,8 @@ const String kAppVersionName = '1.6.0';
 /// with 1.5.0 a single universal APK is shipped without ABI offsets; its raw
 /// versionCode must exceed the largest legacy split code (5002) so Android
 /// accepts it as an in-place upgrade on every device, hence the 6000+ range
-/// (1.5.0+6003, 1.6.0+6004). See `MainActivity.baseVersionCode`.
-const int kAppVersionCode = 6004;
+/// (1.5.0+6003, 1.6.0+6004, 1.7.0+6005). See `MainActivity.baseVersionCode`.
+const int kAppVersionCode = 6005;
 
 /// Contact developer.
 const String kContactEmail = 'farojen212@gmail.com';
