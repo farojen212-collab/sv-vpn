@@ -10,6 +10,11 @@ import '../services/update_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import 'doctor_screen.dart';
+import 'engine_catalog_screen.dart';
+import 'engine_settings_screen.dart';
+import 'game_booster_screen.dart';
+import 'routing_settings_screen.dart';
 
 class LogsTab extends StatefulWidget {
   const LogsTab({super.key, required this.app});
@@ -55,6 +60,12 @@ class _LogsTabState extends State<LogsTab> {
       if (mounted) showAppSnack(context, 'ذخیره تنظیم ناموفق بود: $e', error: true);
     }
     await _loadSettings();
+  }
+
+  Future<void> _openScreen(Widget screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
   }
 
   Future<void> _openSystemVpnSettings() async {
@@ -249,6 +260,84 @@ class _LogsTabState extends State<LogsTab> {
                         ),
                         trailing: const Icon(Icons.chevron_left_rounded),
                         onTap: _addQuickTile,
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.alt_route_rounded, color: AppColors.primary),
+                        title: const Text(
+                          'مسیریابی هوشمند و تقسیم برنامه‌ها',
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          'قوانین sing-box، DNS، مسدودسازی و انتخاب برنامه‌ها',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () => _openScreen(
+                          RoutingSettingsScreen(app: widget.app),
+                        ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.tune_rounded, color: AppColors.primary),
+                        title: const Text(
+                          'تنظیمات موتورهای داخلی',
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          'پروتکل/اسکن/ECH/Noize موتور Aether و کشور/پل‌های Tor',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () => _openScreen(
+                          EngineSettingsScreen(
+                            options: widget.app.engineOptions,
+                          ),
+                        ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.health_and_safety_rounded, color: AppColors.primary),
+                        title: const Text(
+                          'دکتر کلودفلر و اسکن IP تمیز',
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          'تست واقعی DNS/TCP/TLS و اسکن TCP+TLS محدودهٔ IPv4',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () => _openScreen(const DoctorScreen()),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.sports_esports_rounded, color: AppColors.primary),
+                        title: const Text(
+                          'بوستر بازی و رقابت DNS',
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          'پینگ واقعی سرورهای بازی و رقابت DNSهای گیمینگ/بایپس',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () => _openScreen(
+                          GameBoosterScreen(app: widget.app),
+                        ),
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.inventory_2_rounded, color: AppColors.primary),
+                        title: const Text(
+                          'موتورها و قابلیت‌های MLM VPN',
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5),
+                        ),
+                        subtitle: Text(
+                          'فهرست صادقانهٔ موجود/نسبی/ناموجود با اعتبار mlmvpn',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () => _openScreen(const EngineCatalogScreen()),
                       ),
                     ],
                   ),

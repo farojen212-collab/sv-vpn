@@ -45,6 +45,7 @@ Future<void> main() async {
   final app = AppState();
   await app.openvpn.init();
   if (initError == null) {
+    await app.engineOptions.init();
     await app.embedded.init();
     await app.freeConfigs.init();
     await app.updates.init();

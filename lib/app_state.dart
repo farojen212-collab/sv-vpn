@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'services/embedded_cores_service.dart';
+import 'services/engine_options_service.dart';
 import 'services/free_configs_service.dart';
 import 'services/openvpn_controller.dart';
 import 'services/radar/radar_controller.dart';
@@ -16,10 +17,12 @@ class AppState extends ChangeNotifier {
       openvpn: openvpn,
       onServersChanged: serversChanged,
     );
+    engineOptions = EngineOptionsService();
     embedded = EmbeddedCoresService(
       openvpn: openvpn,
       freeConfigs: freeConfigs,
       onServersChanged: serversChanged,
+      engineOptions: engineOptions,
     );
     radar = RadarController(
       openvpn: openvpn,
@@ -35,6 +38,7 @@ class AppState extends ChangeNotifier {
 
   late final OpenVpnController openvpn;
   late final FreeConfigsService freeConfigs;
+  late final EngineOptionsService engineOptions;
   late final EmbeddedCoresService embedded;
   late final RadarController radar;
   late final UpdateService updates;

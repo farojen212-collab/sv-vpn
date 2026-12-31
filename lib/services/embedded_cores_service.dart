@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:sing_box/sing_box.dart';
 
+import 'engine_options_service.dart';
 import 'free_configs_service.dart';
 import 'native_bridge.dart';
 import 'openvpn_controller.dart';
@@ -122,7 +123,8 @@ class EmbeddedCoresService extends ChangeNotifier {
     required this.openvpn,
     required this.freeConfigs,
     required this.onServersChanged,
-  });
+    EngineOptionsService? engineOptions,
+  }) : engineOptions = engineOptions ?? EngineOptionsService();
 
   static const String ownPackage = 'com.takwan.takvpn';
   static const String _outboundTag = 'svvpn-embedded';
@@ -130,6 +132,7 @@ class EmbeddedCoresService extends ChangeNotifier {
   final OpenVpnController openvpn;
   final FreeConfigsService freeConfigs;
   final VoidCallback onServersChanged;
+  final EngineOptionsService engineOptions;
   final SingBox _singBox = SingBox.instance;
 
   EmbeddedPhase _phase = EmbeddedPhase.idle;
@@ -236,7 +239,7 @@ class EmbeddedCoresService extends ChangeNotifier {
     final timeout = switch (kind) {
       EmbeddedCoreKind.warp => const Duration(seconds: 440),
       EmbeddedCoreKind.psiphon => const Duration(seconds: 400),
-      EmbeddedCoreKind.tor => const Duration(seconds: 600),
+      EmbeddedCoreKind.tor => const Duration(minutes: 15),
       EmbeddedCoreKind.geph => const Duration(minutes: 15),
       EmbeddedCoreKind.urnetwork => const Duration(minutes: 17),
       EmbeddedCoreKind.lantern => const Duration(minutes: 12),
@@ -352,18 +355,11 @@ class EmbeddedCoresService extends ChangeNotifier {
     }
   }
 
-  /// Options forwarded to the native core launcher. WARP defaults to MASQUE
-  /// with the TURBO scan (fastest real endpoint search, same as MLM VPN's
-  /// default); Tor asks BridgeDB for Iran's bridges first.
-  Map<String, dynamic> _startOptions(EmbeddedCoreKind kind) => switch (kind) {
-        EmbeddedCoreKind.warp => const {
-            'protocol': 'masque',
-            'scan': 'turbo',
-            'ip': 'v4',
-          },
-        EmbeddedCoreKind.tor => const {'torCountry': 'ir'},
-        _ => const <String, dynamic>{},
-      };
+  /// Options forwarded to the native core launcher, persisted by
+  /// [EngineOptionsService] (WARP protocol/scan/IP/carrier/ECH/fragment/noize,
+  /// country filter, forced peers; Tor country, timing and bridge list).
+  Map<String, dynamic> _startOptions(EmbeddedCoreKind kind) =>
+      engineOptions.startOptions(kind);
 
   Future<void> toggle(EmbeddedCoreKind kind) async {
     if (isKindConnected(kind) || isKindStarting(kind)) {
@@ -514,7 +510,7 @@ class EmbeddedCoresService extends ChangeNotifier {
     final timeout = switch (kind) {
       EmbeddedCoreKind.warp => const Duration(seconds: 440),
       EmbeddedCoreKind.psiphon => const Duration(seconds: 400),
-      EmbeddedCoreKind.tor => const Duration(seconds: 600),
+      EmbeddedCoreKind.tor => const Duration(minutes: 15),
       EmbeddedCoreKind.geph => const Duration(minutes: 15),
       EmbeddedCoreKind.urnetwork => const Duration(minutes: 17),
       EmbeddedCoreKind.lantern => const Duration(minutes: 12),

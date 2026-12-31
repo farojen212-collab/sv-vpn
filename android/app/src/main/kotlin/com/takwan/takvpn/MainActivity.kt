@@ -111,6 +111,20 @@ class MainActivity : FlutterActivity() {
                     }
                     "getAppVersion" -> result.success(getAppVersion())
                     "getAbi" -> result.success(getAbi())
+                    "listApps" -> {
+                        Thread {
+                            val apps = try {
+                                listApps()
+                            } catch (_: Exception) {
+                                emptyList<Map<String, String>>()
+                            }
+                            runOnUiThread { result.success(apps) }
+                        }.apply {
+                            isDaemon = true
+                            name = "list-apps"
+                            start()
+                        }
+                    }
                     "networkInfo" -> result.success(networkInfo())
                     "prepareUpdateFile" -> result.success(prepareUpdateFile())
                     "canInstallPackages" -> result.success(canInstallPackages())
@@ -129,6 +143,30 @@ class MainActivity : FlutterActivity() {
             }
         // Cold start from a share sheet: keep the text until Dart consumes it.
         captureShareIntent(intent, notify = false)
+    }
+
+
+    /**
+     * Launchable apps visible to the launcher query (MAIN/LAUNCHER). Used by
+     * the per-app split-tunnelling picker; no QUERY_ALL_PACKAGES permission is
+     * requested. SV VPN itself is never listed (its own UID must stay outside
+     * the TUN when an embedded core owns the connection).
+     */
+    private fun listApps(): List<Map<String, String>> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = packageManager.queryIntentActivities(intent, 0)
+        val labels = LinkedHashMap<String, String>()
+        for (info in resolved) {
+            val pkg = info.activityInfo?.packageName ?: continue
+            if (pkg == packageName) continue
+            val label = runCatching { info.loadLabel(packageManager).toString().trim() }
+                .getOrDefault("")
+                .ifEmpty { pkg }
+            labels.putIfAbsent(pkg, label)
+        }
+        return labels.entries
+            .sortedBy { it.value.lowercase() }
+            .map { mapOf("package" to it.key, "label" to it.value) }
     }
 
     private fun shareText(text: String, subject: String): Boolean {

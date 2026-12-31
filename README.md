@@ -41,6 +41,30 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
   صادقانه «نامشخص» می‌ماند. روش سایفون با برچسب «سایفون توربو» و همان هستهٔ واقعی
   بررسی می‌شود. با الهام و اقتباس از MLM Scout در MLM VPN (GPL-3.0 —
   Original developer: mlmvpn — <https://github.com/mlmvpn/mlmvpn_android>).
+- **تکمیل موتورها و محیط کاربری (جدید در ۱.۸.۰؛ با الهام از MLM VPN — Original developer: mlmvpn — <https://github.com/mlmvpn/mlmvpn_android>)**:
+  - **تنظیمات موتورها**: صفحهٔ کامل گزینه‌های Aether/WARP (پروتکل masque/wg/gool، اسکن turbo تا ironclad، IPv4/IPv6، حامل خودکار/h3/h2،
+    ECH، تکه‌تکه‌سازی ClientHello، Noize، Keepalive/Stale، Validate/Reconnect، اتصال سریع مجدد، فیلتر کشور خروج، Peer/WG-Peer و NAT64)
+    و Tor (کشور خروج، حالت پل خودکار/بدون پل/دستی، خطوط پل و مهلت‌های مستقیم/توقف/پل). مقادیر در `sv_engine_options_v1` ذخیره و در
+    اتصال بعدی به‌صورت واقعی به‌عنوان متغیرهای محیطی `AETHER_*` به هستهٔ Aether داده می‌شوند؛ پشتیبان‌گیری/بازگردانی JSON هم دارد.
+  - **مسیریابی هوشمند و تقسیم برنامه‌ها**: قوانین واقعی sing-box lx برای bypass ایران (geoip/geosite-ir) و LAN، DNS سفارشی،
+    IPv4/IPv6، مسدودسازی تبلیغات/QUIC، BitTorrent مستقیم، لیست دامنه/ساب‌نت و انتخاب برنامه‌های bypass/proxy/block از فهرست واقعی
+    برنامه‌های نصب‌شدهٔ گوشی. پشتیبان JSON شامل قوانین مسیریابی و تنظیمات موتورهاست.
+  - **FLUX**: صفحهٔ کامل کانفیگ رایگان تطبیقی (که پیش‌تر «کانفیگ رایگان» بود) با وضعیت/پیشرفت زنده، خلاصهٔ منابع، مدیریت کانال‌های
+    عمومی تلگرام، بروزرسانی خودکار روزانه، پاک‌سازی، اتصال مستقیم به هر کانفیگ سالم و تست واقعی HTTP از داخل پروکسی.
+  - **اتصال سریع**: اگر VPN فعال باشد قطعش می‌کند؛ وگرنه همهٔ کانفیگ‌های ذخیره‌شده را با `pingServers` (HTTP واقعی از داخل پروکسی)
+    می‌سنجد و به سریع‌ترین کانفیگ سالم وصل می‌شود. اگر کانفیگی نباشد یا هیچ‌کدام جواب ندهد، یک بار FLUX را واقعاً همگام می‌کند و در
+    نهایت هسته‌های داخلی در دسترس (WARP، سایفون توربو، Lantern، URnetwork، Geph، Tor) را به‌ترتیب امتحان می‌کند؛ گزارش زندهٔ
+    هر مرحله نمایش داده می‌شود و نتیجهٔ ناموفق صادقانه است.
+  - **دکتر کلودفلر و اسکن IP تمیز**: اندازه‌گیری واقعی DNS، TCP و TLS با بررسی گواهی (SNI) روی اهداف Cloudflare/Google و هدف دلخواه،
+    سه دور با loss/jitter/min/avg/max و نمایش «—» برای هر عدد اندازه‌گیری‌نشده؛ اسکن واقعی TCP+TLS محدودهٔ IPv4 (‎/24‎ تا ‎/32‎ یا سه بخشی،
+    حداکثر ۲۵۶ آدرس) با لغو، مرتب‌سازی بر اساس مجموع TCP+TLS و کپی/اشتراک‌گذاری نتیجه.
+  - **بوستر بازی و رقابت DNS**: پایگاه‌دادهٔ واقعی ۱۵ بازی (سرورهای ME/EU/AS) و ۱۷ DNS گیمینگ ایران/بایپس ایران/بین‌المللی
+    (پورت‌شده از `GameDatabase`/`GameDnsList` در MLM VPN با اعتبار mlmvpn)، پینگ واقعی TCP به سرورهای بازی، رقابت واقعی UDP DNS
+    با بسته‌های RFC 1035 و امکان اعمال DNS برنده روی sing-box.
+  - **کاتالوگ صادقانهٔ موتورها و قابلیت‌های MLM VPN**: صفحه‌ای که وضعیت واقعی هر موتور/ابزار MLM را با برچسب «دارد / نسبی / ندارد»
+    و دلیل روشن نشان می‌دهد. Gereh، FENIX، Proton/Windscribe، Cloud panel، Config Studio، GitHub Tunnel، Telegram Proxy، MAE
+    (ساخت خودکار خروج خارجی)، استور موتورها/ابزارک و LAN sharing در این نسخه نیستند چون کد/کلید/زیرساخت آن‌ها در مخزن عمومی MLM
+    موجود نیست یا به حساب شخصی کاربر وابسته‌اند؛ به‌جای دکمهٔ تزئینی یا اتصال جعلی، صادقانه توضیح داده شده است.
 - **هسته‌های داخلی رایگان**: WARP (کلودفلر، MASQUE/HTTP3 از Aether v2.5.0)،
   **سایفون توربو** (`psiphon-tunnel-core`)، Tor (Arti + پل‌های lyrebird)، **Geph 5**،
   **URnetwork (جدید در ۱.۶.۰)** و **Lantern (جدید در ۱.۶.۰)** همه داخل خود برنامه اجرا
@@ -431,6 +455,13 @@ APKها با `useLegacyPackaging = true` ساخته می‌شوند تا فای�
   ۵ بررسی اخیر (`radar_controller.dart`؛ Original developer: mlmvpn)
 - `lib/screens/radar_screen.dart` — صفحهٔ «رادار اینترنت» با انیمیشن رادار، نتیجهٔ بهترین
   انتخاب، جزئیات هر روش، ادامهٔ بررسی نیمه‌کاره و تاریخچه
+- `lib/screens/flux_screen.dart`، `quick_connect_screen.dart`، `doctor_screen.dart`،
+  `game_booster_screen.dart`، `routing_settings_screen.dart`، `engine_settings_screen.dart`،
+  `engine_catalog_screen.dart` — صفحه‌های جدید ۱.۸.۰ (FLUX، اتصال سریع، دکتر کلودفلر/اسکن
+  IP، بوستر بازی، مسیریابی هوشمند، تنظیمات موتورها و کاتالوگ صادقانهٔ موتورها)
+- `lib/services/engine_options_service.dart`، `network_doctor_service.dart`،
+  `game_service.dart` — مدل/ذخیرهٔ گزینه‌های Aether/Tor، اندازه‌گیری واقعی DNS/TCP/TLS و
+  اسکن IPv4، و DNS wire/رقابت DNS/پینگ بازی (با اعتبار mlmvpn برای داده‌های بازی و DNS)
 - `lib/screens/servers_tab.dart` — مدیریت کانفیگ‌ها، اشتراک‌ها و کانفیگ‌های رایگان
 - `lib/screens/openvpn_tab.dart` — مدیریت پروفایل‌های OpenVPN
 - `lib/screens/services_tab.dart` — هسته‌های داخلی رایگان

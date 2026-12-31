@@ -14,7 +14,14 @@ import '../services/update_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import 'doctor_screen.dart';
+import 'engine_catalog_screen.dart';
+import 'engine_settings_screen.dart';
+import 'flux_screen.dart';
+import 'game_booster_screen.dart';
+import 'quick_connect_screen.dart';
 import 'radar_screen.dart';
+import 'routing_settings_screen.dart';
 
 // Raster art ported from MLM VPN (GPL-3.0, original developer: mlmvpn —
 // https://github.com/mlmvpn/mlmvpn_android), used with credit.
@@ -189,24 +196,6 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _syncFree() async {
-    final fc = widget.app.freeConfigs;
-    if (fc.syncing) {
-      if (mounted) {
-        showAppSnack(context, 'دریافت و تست کانفیگ‌های رایگان همین حالا در حال انجام است.');
-      }
-      return;
-    }
-    if (!mounted) return;
-    showAppSnack(
-      context,
-      'دریافت کانفیگ‌های رایگان شروع شد؛ تست واقعی ممکن است کمی طول بکشد.',
-    );
-    final outcome = await fc.syncNow();
-    if (!mounted || outcome.cancelled) return;
-    showAppSnack(context, outcome.message, error: !outcome.success);
-  }
-
   Future<void> _cycleServer() async {
     try {
       final servers = await _singBox.getServerConfigs();
@@ -314,6 +303,25 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     // the screen is closed (the progress card inside updates live anyway).
     if (mounted) setState(() {});
   }
+
+  Future<void> _openScreen(Widget screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openFlux() => _openScreen(FluxScreen(app: widget.app));
+  Future<void> _openQuickConnect() =>
+      _openScreen(QuickConnectScreen(app: widget.app));
+  Future<void> _openRouting() =>
+      _openScreen(RoutingSettingsScreen(app: widget.app));
+  Future<void> _openDoctor() => _openScreen(const DoctorScreen());
+  Future<void> _openGameBooster() =>
+      _openScreen(GameBoosterScreen(app: widget.app));
+  Future<void> _openEngineSettings() =>
+      _openScreen(EngineSettingsScreen(options: widget.app.engineOptions));
+  Future<void> _openCatalog() => _openScreen(const EngineCatalogScreen());
 
   void _showContactDialog() {
     showDialog<void>(
@@ -529,6 +537,21 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       ),
     );
 
+    actions.add(
+      _QuickActionData(
+        label: 'اتصال سریع',
+        subtitle: status.isActive || embedded.isActive
+            ? 'فعال — قطع/تغییر'
+            : 'انتخاب خودکار مسیر',
+        icon: Icons.bolt_rounded,
+        colors: const [Color(0xFF00695C), Color(0xFF26A69A)],
+        badgeColor: status.isActive || embedded.isActive
+            ? AppColors.success
+            : null,
+        onTap: _openQuickConnect,
+      ),
+    );
+
     // Engine order follows MLM VPN's home grid (Psiphon, WARP, Tor, Lantern,
     // URnetwork, Geph) with the same coloured-tile layout.
     const engineOrder = [
@@ -622,17 +645,53 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         onTap: () => widget.app.goTab(4),
       ),
       _QuickActionData(
-        label: 'کانفیگ رایگان',
+        label: 'FLUX',
         subtitle: fc.syncing
             ? 'در حال دریافت'
             : fc.summary != null
-                ? '${fc.summary!.working} سالم'
-                : 'دریافت و تست',
+                ? '${fc.summary!.working} کانفیگ سالم'
+                : 'کانفیگ رایگان',
         icon: Icons.auto_awesome_rounded,
         colors: const [Color(0xFF1E88E5), Color(0xFF9C27B0)],
         asset: _mlmFluxAsset,
         badgeColor: fc.syncing ? AppColors.warning : null,
-        onTap: _syncFree,
+        onTap: _openFlux,
+      ),
+      _QuickActionData(
+        label: 'دکتر کلودفلر',
+        subtitle: 'تست واقعی DNS/TCP/TLS',
+        icon: Icons.health_and_safety_rounded,
+        colors: const [Color(0xFF1565C0), Color(0xFF42A5F5)],
+        asset: _mlmDoctorAsset,
+        onTap: _openDoctor,
+      ),
+      _QuickActionData(
+        label: 'بوستر بازی',
+        subtitle: 'پینگ بازی و رقابت DNS',
+        icon: Icons.sports_esports_rounded,
+        colors: const [Color(0xFF6A1B9A), Color(0xFFAB47BC)],
+        onTap: _openGameBooster,
+      ),
+      _QuickActionData(
+        label: 'مسیریابی هوشمند',
+        subtitle: 'تقسیم برنامه‌ها و DNS',
+        icon: Icons.alt_route_rounded,
+        colors: const [Color(0xFF3949AB), Color(0xFF7986CB)],
+        onTap: _openRouting,
+      ),
+      _QuickActionData(
+        label: 'تنظیمات موتورها',
+        subtitle: 'WARP، Tor و پل‌ها',
+        icon: Icons.tune_rounded,
+        colors: const [Color(0xFFEF6C00), Color(0xFFFB8C00)],
+        onTap: _openEngineSettings,
+      ),
+      _QuickActionData(
+        label: 'موتورهای MLM',
+        subtitle: 'چه داریم و چه نداریم',
+        icon: Icons.inventory_2_rounded,
+        colors: const [Color(0xFF455A64), Color(0xFF607D8B)],
+        onTap: _openCatalog,
       ),
       _QuickActionData(
         label: 'سرور بعدی',

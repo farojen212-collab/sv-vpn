@@ -403,6 +403,13 @@ object EmbeddedCores {
         }
     }
 
+    private fun sanitizePeer(raw: String): String? {
+        val value = raw.trim()
+        return value.takeIf {
+            it.isNotEmpty() && Regex("^[A-Za-z0-9_.:\\[\\]-]{3,80}$").matches(it)
+        }
+    }
+
     private fun runWarpLadder(
         session: Session,
         generation: Long,
@@ -423,23 +430,70 @@ object EmbeddedCores {
         val ip = options.optString("ip", "v4").trim().lowercase().let {
             if (it == "v4" || it == "v6" || it == "both") it else "v4"
         }
+        val transport = options.optString("transport", "auto").trim().lowercase().let {
+            if (it == "h3" || it == "h2") it else "auto"
+        }
+        val explicitFragment = options.optBoolean("fragment", false)
+        val fragmentSize = options.optInt("fragmentSize", 0).takeIf { it in 1..65535 }
+        val fragmentDelay = options.optInt("fragmentDelay", 0).takeIf { it in 1..10000 }
+        val requestedNoize = options.optString("noize", "").trim().lowercase()
+        // MASQUE reads noize.rs (default "firewall"); WireGuard/gool read
+        // aethernoize.rs (off | light | balanced | aggressive, default balanced).
+        val noize = if (protocol == "masque") {
+            "firewall"
+        } else if (requestedNoize in setOf("off", "light", "balanced", "aggressive")) {
+            requestedNoize
+        } else {
+            "balanced"
+        }
+        val ech = options.optString("ech", "").trim().takeIf {
+            it == "auto" || Regex("^[A-Za-z0-9+/=_-]{8,4096}$").matches(it)
+        }
+        val exitLoc = options.optString("exitLoc", "").trim().takeIf {
+            Regex("^[A-Za-z0-9!, _-]{1,120}$").matches(it)
+        }
+        val exitLocSecs = options.optInt("exitLocSecs", 60).coerceIn(5, 3600)
+        val keepalive = options.optInt("keepalive", 5).coerceIn(0, 3600)
+        val staleSecs = options.optInt("staleSecs", 120).coerceIn(10, 3600)
+        val validateSecs = options.optInt("validateSecs", 0).takeIf { it in 1..3600 }
+        val reconnectSecs = options.optInt("reconnectSecs", 0).takeIf { it in 1..3600 }
+        val quickReconnect = options.optBoolean("quickReconnect", true)
+        val peer = sanitizePeer(options.optString("peer", ""))
+        val wgPeer = sanitizePeer(options.optString("wgPeer", ""))
+        val nat64 = options.optString("nat64", "").trim().takeIf {
+            Regex("^[A-Za-z0-9_.:\\[\\]=,-]{1,140}$").matches(it)
+        }
         val carrierApplies = protocol == "masque" || protocol == "gool"
         val network = AetherMemory.networkKey(context)
-        val remembered = if (carrierApplies) {
+        val remembered = if (carrierApplies && transport == "auto") {
             AetherMemory.getCarrier(context, network, protocol)
         } else {
             null
         }
-        val carriers: List<AetherCarrier?> = if (carrierApplies) {
-            AetherCarrier.ladder(remembered)
-        } else {
-            listOf(null)
+        val h2Carriers = listOf(
+            AetherCarrier.H2,
+            AetherCarrier.H2_FRAGMENT,
+            AetherCarrier.H2_SEMI_PYTHON,
+        )
+        val carriers: List<AetherCarrier?> = when {
+            !carrierApplies -> listOf(null)
+            transport == "h3" -> listOf(AetherCarrier.H3)
+            transport == "h2" -> {
+                val first = AetherMemory.getCarrier(context, network, protocol)
+                if (first != null && first in h2Carriers) {
+                    listOf(first) + h2Carriers.filter { it != first }
+                } else {
+                    h2Carriers
+                }
+            }
+            else -> AetherCarrier.ladder(remembered)
         }
         val total = carriers.size
         var sawProxy = false
         session.addLine(
-            "WARP: protocol=$protocol scan=$scan ip=$ip" +
-                if (remembered != null) " (remembered carrier: ${remembered.label})" else "",
+            "WARP: protocol=$protocol scan=$scan ip=$ip transport=$transport noize=$noize" +
+                (if (exitLoc != null) " exitLoc=$exitLoc" else "") +
+                (if (remembered != null) " (remembered carrier: ${remembered.label})" else ""),
         )
         for ((index, carrier) in carriers.withIndex()) {
             if (!coreActive(session, generation)) return
@@ -454,13 +508,41 @@ object EmbeddedCores {
             env["AETHER_PROTOCOL"] = protocol
             env["AETHER_SCAN"] = scan
             env["AETHER_IP"] = ip
-            env["AETHER_QUICK_RECONNECT"] = "1"
-            // MASQUE reads noize.rs ("firewall"); WireGuard/gool read aethernoize.rs ("balanced").
-            env["AETHER_NOIZE"] = if (protocol == "masque") "firewall" else "balanced"
+            env["AETHER_NOIZE"] = noize
+            env["AETHER_QUICK_RECONNECT"] = if (quickReconnect) "1" else "0"
             if (carrier != null) {
-                env["AETHER_MASQUE_HTTP2"] = if (carrier.transport == "h2") "1" else "0"
-                env["AETHER_MASQUE_H2_FRAGMENT"] = if (carrier.fragment) "1" else "0"
+                val h2 = carrier.transport == "h2"
+                env["AETHER_MASQUE_HTTP2"] = if (h2) "1" else "0"
+                val useFragment = h2 && (explicitFragment || carrier.fragment)
+                env["AETHER_MASQUE_H2_FRAGMENT"] = if (useFragment) "1" else "0"
+                if (useFragment) {
+                    fragmentSize?.let { env["AETHER_MASQUE_H2_FRAGMENT_SIZE"] = it.toString() }
+                    fragmentDelay?.let { env["AETHER_MASQUE_H2_FRAGMENT_DELAY"] = it.toString() }
+                }
                 if (carrier.semiPython) env.putAll(SEMI_PYTHON_TLS_ENV)
+                ech?.let { env["AETHER_ECH"] = it }
+            } else if (explicitFragment) {
+                env["AETHER_MASQUE_H2_FRAGMENT"] = "1"
+                fragmentSize?.let { env["AETHER_MASQUE_H2_FRAGMENT_SIZE"] = it.toString() }
+                fragmentDelay?.let { env["AETHER_MASQUE_H2_FRAGMENT_DELAY"] = it.toString() }
+                ech?.let { env["AETHER_ECH"] = it }
+            } else if (ech != null && protocol == "masque") {
+                env["AETHER_ECH"] = ech
+            }
+            if (protocol == "wg" || protocol == "gool") {
+                env["AETHER_WG_KEEPALIVE"] = keepalive.toString()
+                env["AETHER_WG_STALE_SECS"] = staleSecs.toString()
+            }
+            if (protocol == "masque") {
+                validateSecs?.let { env["AETHER_MASQUE_VALIDATE_SECS"] = it.toString() }
+                reconnectSecs?.let { env["AETHER_MASQUE_RECONNECT_SECS"] = it.toString() }
+            }
+            if (protocol == "gool" && nat64 != null) env["AETHER_NAT64"] = nat64
+            peer?.let { env["AETHER_PEER"] = it }
+            wgPeer?.let { env["AETHER_WG_PEER"] = it }
+            if (exitLoc != null) {
+                env["AETHER_EXIT_LOC"] = exitLoc
+                env["AETHER_EXIT_LOC_SECS"] = exitLocSecs.toString()
             }
             val tracker = AetherStageTracker()
             val process = try {
@@ -685,10 +767,27 @@ object EmbeddedCores {
         libs: File,
         options: JSONObject,
     ) {
-        val country = options.optString("torCountry", "ir").trim().lowercase()
+        val rawCountry = options.optString("torCountry", "ir").trim().lowercase()
             .filter { it in 'a'..'z' }
-            .take(2)
-            .takeIf { it.length == 2 } ?: "ir"
+        val country = rawCountry.takeIf { it.length == 2 } ?: "ir"
+        val bridgeMode = options.optString("torBridgeMode", "auto").trim().lowercase().let {
+            if (it == "off" || it == "manual") it else "auto"
+        }
+        val manualBridges = options.optString("torBridges", "")
+            .split(';', '\n', '\r')
+            .map { line ->
+                line.trim().let { value ->
+                    if (value.startsWith("Bridge ")) value.removePrefix("Bridge ").trim()
+                    else if (value.startsWith("bridge ")) value.removePrefix("bridge ").trim()
+                    else value
+                }
+            }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .take(32)
+        val effectiveBridgeMode = if (bridgeMode == "manual" && manualBridges.isEmpty()) "auto" else bridgeMode
+        val directSecs = options.optInt("torDirectSecs", 45).coerceIn(15, 150)
+        val stallSecs = options.optInt("torStallSecs", 75).coerceIn(20, 240)
+        val bridgeSecs = options.optInt("torBridgeSecs", 180).coerceIn(45, 360)
         val port = freePort()
         session.port = port
         val torDir = File(session.dir, "tor").apply { mkdirs() }
@@ -696,12 +795,23 @@ object EmbeddedCores {
         val env = baseAetherEnv(context, port, configFile.absolutePath, libs)
         env["AETHER_TOR"] = "only"
         env["AETHER_TOR_DIR"] = torDir.absolutePath
-        env["AETHER_TOR_DIRECT_SECS"] = "45"
-        env["AETHER_TOR_STALL_SECS"] = "75"
-        env["AETHER_TOR_BRIDGE_SECS"] = "180"
+        env["AETHER_TOR_DIRECT_SECS"] = directSecs.toString()
+        env["AETHER_TOR_STALL_SECS"] = stallSecs.toString()
+        env["AETHER_TOR_BRIDGE_SECS"] = bridgeSecs.toString()
         env["AETHER_TOR_COUNTRY"] = country
+        when (effectiveBridgeMode) {
+            "off" -> env["AETHER_TOR_BRIDGES"] = "off"
+            "manual" -> env["AETHER_TOR_BRIDGES"] = manualBridges.joinToString(";")
+            // Empty/omitted means auto without forcing bridges: direct first,
+            // then BridgeDB / built-in bridges when direct is blocked.
+        }
         val tracker = AetherStageTracker()
-        session.addLine("Tor: starting (country=$country; direct, then bridges)…")
+        val bridgeNote = when (effectiveBridgeMode) {
+            "off" -> "no bridges"
+            "manual" -> "${manualBridges.size} manual bridge(s)"
+            else -> "auto bridges"
+        }
+        session.addLine("Tor: starting (country=$country; $bridgeNote; direct ${directSecs}s / stall ${stallSecs}s / bridge ${bridgeSecs}s)…")
         session.progress = 6
         val process = try {
             spawnAether(context, File(libs, LIB_AETHER), session.dir, env)
@@ -713,7 +823,8 @@ object EmbeddedCores {
         session.process = process
         session.readyMarkerSeen = false
         startAetherLogReader(session, process, "tor", tracker)
-        val deadline = SystemClock.elapsedRealtime() + TOR_CONNECT_TIMEOUT_MS
+        val budgetMs = (directSecs + stallSecs + bridgeSecs + 60) * 1000L
+        val deadline = SystemClock.elapsedRealtime() + maxOf(TOR_CONNECT_TIMEOUT_MS, budgetMs)
         var ready = false
         while (coreActive(session, generation) && processAlive(process)) {
             if (session.readyMarkerSeen) {

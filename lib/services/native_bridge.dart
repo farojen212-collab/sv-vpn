@@ -154,6 +154,32 @@ class NativeBridge {
     }
   }
 
+  /// Launchable apps installed on the device as
+  /// `[{package: String, label: String}]`, used by the per-app split-tunnel
+  /// picker. Returns an empty list when unavailable.
+  static Future<List<Map<String, String>>> listApps() async {
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>('listApps');
+      if (raw == null) return const [];
+      final out = <Map<String, String>>[];
+      for (final item in raw) {
+        if (item is Map) {
+          final pkg = item['package']?.toString() ?? '';
+          if (pkg.isEmpty) continue;
+          out.add({
+            'package': pkg,
+            'label': item['label']?.toString() ?? pkg,
+          });
+        }
+      }
+      return out;
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
   /// Snapshot of the embedded cores (WARP / Psiphon / Tor): availability per
   /// kind, current phase (`idle`, `starting`, `ready`, `error`), kind, port,
   /// progress percent, error code, and the bounded log tail.
