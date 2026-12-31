@@ -151,8 +151,8 @@ class _AmbientBackgroundState extends State<AmbientBackground>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF0A1224), AppColors.bg, Color(0xFF070C18)],
-            stops: [0.0, 0.5, 1.0],
+            colors: [Color(0xFF15151A), AppColors.bg, Color(0xFF0B0B0D)],
+            stops: [0.0, 0.45, 1.0],
           ),
         ),
         child: CustomPaint(

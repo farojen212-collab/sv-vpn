@@ -33,7 +33,7 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
 
   String get shortName => switch (this) {
         EmbeddedCoreKind.warp => 'WARP',
-        EmbeddedCoreKind.psiphon => 'Psiphon',
+        EmbeddedCoreKind.psiphon => 'Psiphon Turbo',
         EmbeddedCoreKind.tor => 'Tor',
         EmbeddedCoreKind.geph => 'Geph',
         EmbeddedCoreKind.urnetwork => 'URnetwork',
@@ -42,7 +42,7 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
 
   String get title => switch (this) {
         EmbeddedCoreKind.warp => 'WARP (کلودفلر)',
-        EmbeddedCoreKind.psiphon => 'Psiphon (سایفون)',
+        EmbeddedCoreKind.psiphon => 'Psiphon Turbo (سایفون توربو)',
         EmbeddedCoreKind.tor => 'Tor (تور)',
         EmbeddedCoreKind.geph => 'Geph (گف)',
         EmbeddedCoreKind.urnetwork => 'URnetwork',
@@ -51,7 +51,7 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
 
   String get homeName => switch (this) {
         EmbeddedCoreKind.warp => 'WARP داخلی',
-        EmbeddedCoreKind.psiphon => 'Psiphon داخلی',
+        EmbeddedCoreKind.psiphon => 'سایفون توربو',
         EmbeddedCoreKind.tor => 'Tor داخلی',
         EmbeddedCoreKind.geph => 'Geph داخلی',
         EmbeddedCoreKind.urnetwork => 'URnetwork داخلی',
@@ -60,23 +60,24 @@ extension EmbeddedCoreKindInfo on EmbeddedCoreKind {
 
   String get description => switch (this) {
         EmbeddedCoreKind.warp =>
-          'تونل رایگان Cloudflare WARP با MASQUE/HTTP3؛ بدون حساب و بدون کانفیگ. اگر مسیر فعلی فیلتر باشد، خودش گیتوی مناسب را پیدا می‌کند.',
+          'تونل رایگان Cloudflare WARP با هستهٔ Aether 2.5.0؛ بدون حساب و بدون کانفیگ. نردبان حامل‌ها را به‌ترتیب HTTP/3، HTTP/2، HTTP/2+تکه‌تکه و HTTP/2+پروفایل TLS نیمه‌پایتون امتحان می‌کند، حاملی را که روی این شبکه واقعاً داده رد کرد به خاطر می‌سپارد و اتصال را فقط پس از عبور یک درخواست واقعی از پروکسی داخلی «متصل» اعلام می‌کند.',
         EmbeddedCoreKind.psiphon =>
-          'شبکهٔ رایگان Psiphon با هستهٔ رسمی psiphon-tunnel-core؛ بدون حساب و بدون کانفیگ، با انتخاب هوشمند سرور.',
+          'سایفون توربو: شبکهٔ رایگان Psiphon با هستهٔ رسمی psiphon-tunnel-core از طریق Aether 2.5.0؛ بدون حساب و بدون کانفیگ. سه روش را به‌ترتیب امتحان می‌کند — دامنه‌پوشی CDN، اتصال مستقیم به سرورهای Psiphon، و همهٔ پروتکل‌ها — روشی را که واقعاً جواب داد به خاطر می‌سپارد و اتصال را فقط پس از عبور داده از پروکسی داخلی «متصل» اعلام می‌کند.',
         EmbeddedCoreKind.tor =>
-          'شبکهٔ Tor با هستهٔ Arti و پل‌های obfs4/snowflake؛ رایگان و بدون حساب. راه‌اندازی تور ممکن است چند دقیقه طول بکشد.',
+          'شبکهٔ Tor با هستهٔ Arti و پل‌های obfs4/snowflake؛ رایگان و بدون حساب. اول مسیر مستقیم و سپس پل‌ها را امتحان می‌کند و اتصال را فقط پس از عبور داده از پروکسی داخلی «متصل» اعلام می‌کند. راه‌اندازی تور ممکن است چند دقیقه طول بکشد.',
         EmbeddedCoreKind.geph =>
-          'شبکهٔ رایگان Geph 5 با هستهٔ رسمی و بدون تغییر libgeph.so (نسخهٔ 5.9.5)؛ بدون ایمیل یا شماره تلفن. بار اول یک کد حساب رایگان با حل پازل اثبات‌کار روی همین گوشی ساخته و به‌صورت خصوصی ذخیره می‌شود؛ چند دقیقه ممکن است طول بکشد. فقط arm64-v8a و armeabi-v7a.',
+          'شبکهٔ رایگان Geph 5 با هستهٔ رسمی و بدون تغییر libgeph.so (نسخهٔ 5.9.5)؛ بدون ایمیل یا شماره تلفن. بار اول یک کد حساب رایگان با حل پازل اثبات‌کار روی همین گوشی ساخته و به‌صورت خصوصی ذخیره می‌شود؛ چند دقیقه ممکن است طول بکشد. اتصال فقط پس از عبور داده از پروکسی داخلی «متصل» اعلام می‌شود. فقط arm64-v8a و armeabi-v7a.',
         EmbeddedCoreKind.urnetwork =>
-          'شبکهٔ رایگان URnetwork با SDK رسمی خودش (MPL-2.0)؛ بدون ایمیل و رمز عبور. بار اول پس از پذیرش قوانین URnetwork یک حساب فوری ساخته می‌شود و عبارت بازیابی برایت نمایش داده می‌شود؛ آن را جای امن نگه دار. فقط arm64-v8a.',
+          'شبکهٔ رایگان URnetwork با SDK رسمی خودش (MPL-2.0)؛ بدون ایمیل و رمز عبور. بار اول پس از پذیرش قوانین URnetwork یک حساب فوری ساخته می‌شود و عبارت بازیابی برایت نمایش داده می‌شود؛ آن را جای امن نگه دار. اتصال فقط پس از عبور داده از پروکسی داخلی «متصل» اعلام می‌شود. فقط arm64-v8a.',
         EmbeddedCoreKind.lantern =>
           'شبکهٔ رایگان Lantern با هستهٔ متن‌باز Radiance (GPL-3.0)؛ بدون ثبت‌نام و بدون کانفیگ. حساب رایگان فوری را خود هسته می‌سازد و سرورها را خودش انتخاب می‌کند. فقط arm64-v8a.',
       };
 
   String get waitingMessage => switch (this) {
         EmbeddedCoreKind.warp =>
-          'در حال جست‌وجوی گیتوی WARP و برقراری تونل…',
-        EmbeddedCoreKind.psiphon => 'در حال اتصال به شبکهٔ Psiphon…',
+          'در حال جست‌وجوی گیتوی WARP و بررسی عبور داده…',
+        EmbeddedCoreKind.psiphon =>
+          'در حال اتصال به Psiphon Turbo (CDN، مستقیم، همهٔ پروتکل‌ها)…',
         EmbeddedCoreKind.tor => 'در حال راه‌اندازی Tor و دریافت پل…',
         EmbeddedCoreKind.geph =>
           'در حال اتصال به شبکهٔ Geph (ساخت حساب رایگان در بار اول ممکن است چند دقیقه طول بکشد)…',
@@ -217,7 +218,10 @@ class EmbeddedCoresService extends ChangeNotifier {
     if (cancelled?.call() ?? false) {
       return const CoreTestOutcome.failed('cancelled', 'اتصال لغو شد.');
     }
-    final started = await NativeBridge.embeddedStart(kind.id);
+    final started = await NativeBridge.embeddedStart(
+      kind.id,
+      options: _startOptions(kind),
+    );
     if (started == null || started['ok'] != true) {
       final code = (started?['error'] as String?) ?? 'start_failed';
       try {
@@ -225,14 +229,17 @@ class EmbeddedCoresService extends ChangeNotifier {
       } catch (_) {}
       return CoreTestOutcome.failed(code, _friendlyNativeError(code));
     }
-    // Geph's first run solves a proof-of-work registration puzzle on the phone
-    // (up to 9 minutes natively) before connecting, so allow a generous window.
+    // Native side budgets (plus headroom): WARP walks 4 carriers (75s connect +
+    // 25s data check each), Psiphon Turbo 3 rungs, Tor up to 9 min, Geph may
+    // spend up to 9 min on its first proof-of-work registration, URnetwork and
+    // Lantern allow generous connect windows.
     final timeout = switch (kind) {
-      EmbeddedCoreKind.psiphon => const Duration(seconds: 200),
+      EmbeddedCoreKind.warp => const Duration(seconds: 440),
+      EmbeddedCoreKind.psiphon => const Duration(seconds: 400),
+      EmbeddedCoreKind.tor => const Duration(seconds: 600),
       EmbeddedCoreKind.geph => const Duration(minutes: 15),
-      EmbeddedCoreKind.urnetwork => const Duration(minutes: 15),
-      EmbeddedCoreKind.lantern => const Duration(minutes: 10),
-      _ => const Duration(seconds: 320),
+      EmbeddedCoreKind.urnetwork => const Duration(minutes: 17),
+      EmbeddedCoreKind.lantern => const Duration(minutes: 12),
     };
     final deadline = DateTime.now().add(timeout);
     while (true) {
@@ -345,6 +352,19 @@ class EmbeddedCoresService extends ChangeNotifier {
     }
   }
 
+  /// Options forwarded to the native core launcher. WARP defaults to MASQUE
+  /// with the TURBO scan (fastest real endpoint search, same as MLM VPN's
+  /// default); Tor asks BridgeDB for Iran's bridges first.
+  Map<String, dynamic> _startOptions(EmbeddedCoreKind kind) => switch (kind) {
+        EmbeddedCoreKind.warp => const {
+            'protocol': 'masque',
+            'scan': 'turbo',
+            'ip': 'v4',
+          },
+        EmbeddedCoreKind.tor => const {'torCountry': 'ir'},
+        _ => const <String, dynamic>{},
+      };
+
   Future<void> toggle(EmbeddedCoreKind kind) async {
     if (isKindConnected(kind) || isKindStarting(kind)) {
       await disconnect();
@@ -409,7 +429,10 @@ class EmbeddedCoresService extends ChangeNotifier {
       await NativeBridge.embeddedStop();
       if (seq != _opSeq) return;
 
-      final started = await NativeBridge.embeddedStart(kind.id);
+      final started = await NativeBridge.embeddedStart(
+        kind.id,
+        options: _startOptions(kind),
+      );
       if (seq != _opSeq) return;
       if (started == null || started['ok'] != true) {
         _applyNativeStatus(started ?? const {});
@@ -488,14 +511,13 @@ class EmbeddedCoresService extends ChangeNotifier {
   }
 
   Future<int?> _waitReady(EmbeddedCoreKind kind, int seq) async {
-    // Geph's first run solves a proof-of-work registration puzzle on the phone
-    // (up to 9 minutes natively) before connecting, so allow a generous window.
     final timeout = switch (kind) {
-      EmbeddedCoreKind.psiphon => const Duration(seconds: 200),
+      EmbeddedCoreKind.warp => const Duration(seconds: 440),
+      EmbeddedCoreKind.psiphon => const Duration(seconds: 400),
+      EmbeddedCoreKind.tor => const Duration(seconds: 600),
       EmbeddedCoreKind.geph => const Duration(minutes: 15),
-      EmbeddedCoreKind.urnetwork => const Duration(minutes: 15),
-      EmbeddedCoreKind.lantern => const Duration(minutes: 10),
-      _ => const Duration(seconds: 320),
+      EmbeddedCoreKind.urnetwork => const Duration(minutes: 17),
+      EmbeddedCoreKind.lantern => const Duration(minutes: 12),
     };
     final deadline = DateTime.now().add(timeout);
     while (seq == _opSeq && _phase == EmbeddedPhase.starting) {
@@ -809,6 +831,26 @@ class EmbeddedCoresService extends ChangeNotifier {
     }
     if (c == 'missing_lantern') {
       return 'هستهٔ Lantern در این نسخه برای پردازندهٔ این دستگاه موجود نیست (Lantern فقط arm64-v8a را پشتیبانی می‌کند).';
+    }
+    if (c == 'warp_failed' || c.startsWith('warp_failed:') ||
+        c == 'warp_probe_failed') {
+      return 'اتصال WARP برقرار نشد: هیچ‌کدام از حامل‌های HTTP/3، HTTP/2، HTTP/2+تکه‌تکه و HTTP/2 نیمه‌پایتون روی این شبکه تونل را بالا نیاوردند یا داده از آن عبور نکرد. فیلترینگ یا ضعف شبکه را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'psiphon_failed' || c.startsWith('psiphon_failed:') ||
+        c == 'psiphon_probe_failed') {
+      return 'اتصال Psiphon Turbo برقرار نشد: هیچ‌کدام از روش‌های CDN، مستقیم و همهٔ پروتکل‌ها تونل را بالا نیاوردند یا داده از آن عبور نکرد. شبکه یا فیلترینگ را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'tor_failed' || c.startsWith('tor_failed:')) {
+      return 'اتصال Tor برقرار نشد: تور از مسیر مستقیم یا پل‌ها در زمان مقرر نتوانست تونل را راه بیندازد. شبکه یا فیلترینگ را بررسی کن و دوباره تلاش کن.';
+    }
+    if (c == 'tor_probe_failed') {
+      return 'تونل Tor بالا آمد ولی داده از پروکسی داخلی آن عبور نکرد؛ اتصال «متصل» اعلام نشد. دوباره تلاش کن.';
+    }
+    if (c == 'geph_data_probe_failed') {
+      return 'تونل Geph بالا آمد ولی داده از پروکسی داخلی آن عبور نکرد؛ اتصال «متصل» اعلام نشد. دوباره تلاش کن.';
+    }
+    if (c == 'urnetwork_data_probe_failed') {
+      return 'تونل URnetwork بالا آمد ولی داده از پروکسی داخلی آن عبور نکرد؛ اتصال «متصل» اعلام نشد. دوباره تلاش کن.';
     }
     if (c == 'urnetwork_no_account') {
       return 'حساب URnetwork روی این گوشی ساخته نشده است. دکمهٔ اتصال URnetwork را بزن تا پس از پذیرش قوانین، حساب فوری ساخته شود یا با عبارت بازیابی وارد شوی.';

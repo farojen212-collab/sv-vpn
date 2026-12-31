@@ -1,29 +1,33 @@
 import 'package:flutter/material.dart';
 
-/// Central palette for the app's deep-navy, glassy look (inspired by modern
-/// one-tap VPN dashboards): near-black navy background, layered blue surfaces
-/// and a bright blue primary with cyan/violet accents.
+/// Central palette for the app's Material 3 Google Dark look, following MLM
+/// VPN's visual language (https://github.com/mlmvpn/mlmvpn_android, original
+/// developer: mlmvpn): near-black background, layered dark surfaces, light-blue
+/// primary and soft green/yellow/red status accents.
 abstract final class AppColors {
-  static const bg = Color(0xFF050810);
-  static const bgSoft = Color(0xFF0A1122);
-  static const surface = Color(0xFF0D1730);
-  static const surfaceHigh = Color(0xFF152447);
-  static const border = Color(0x1AFFFFFF);
-  static const borderStrong = Color(0x38FFFFFF);
+  static const bg = Color(0xFF0F0F0F);
+  static const bgSoft = Color(0xFF141317);
+  static const surface = Color(0xFF1C1B1F);
+  static const surfaceHigh = Color(0xFF2A2930);
+  static const border = Color(0x12FFFFFF);
+  static const borderStrong = Color(0x24FFFFFF);
 
-  /// Rim/border and top sheen used by the frosted-glass cards.
-  static const glassBorder = Color(0x26FFFFFF);
-  static const glassTop = Color(0xCC1B2B4A);
-  static const glassBottom = Color(0xA6101A30);
+  /// Rim/border and top sheen used by the cards.
+  static const glassBorder = Color(0x14FFFFFF);
+  static const glassTop = Color(0xFF212026);
+  static const glassBottom = Color(0xFF1C1B1F);
 
-  static const primary = Color(0xFF3B82F6);
-  static const primaryBright = Color(0xFF60A5FA);
-  static const cyan = Color(0xFF22D3EE);
-  static const accent = Color(0xFF8B5CF6);
-  static const success = Color(0xFF34D399);
-  static const danger = Color(0xFFFB7185);
-  static const warning = Color(0xFFFBBF24);
-  static const muted = Color(0xFF93A7C6);
+  static const primary = Color(0xFF8AB4F8);
+  static const onPrimary = Color(0xFF0B1D33);
+  static const primaryBright = Color(0xFFAECBFA);
+  static const cyan = Color(0xFF90CAF9);
+  static const accent = Color(0xFFC58AF9);
+  static const success = Color(0xFF81C995);
+  static const danger = Color(0xFFCF6679);
+  static const warning = Color(0xFFFDD663);
+  static const muted = Color(0xFF938F99);
+  static const mutedStrong = Color(0xFFCAC4D0);
+  static const onSurface = Color(0xFFE6E1E5);
 }
 
 ThemeData buildAppTheme() {
@@ -34,11 +38,11 @@ ThemeData buildAppTheme() {
         brightness: Brightness.dark,
       ).copyWith(
         primary: AppColors.primary,
-        onPrimary: Colors.white,
+        onPrimary: AppColors.onPrimary,
         secondary: AppColors.accent,
-        onSecondary: Colors.white,
+        onSecondary: const Color(0xFF1F0B2E),
         surface: AppColors.surface,
-        onSurface: Colors.white,
+        onSurface: AppColors.onSurface,
         error: AppColors.danger,
         onError: const Color(0xFF2A0606),
         outline: AppColors.muted,
@@ -48,8 +52,8 @@ ThemeData buildAppTheme() {
   final textTheme = base.textTheme
       .apply(
         fontFamily: 'Vazirmatn',
-        bodyColor: Colors.white,
-        displayColor: Colors.white,
+        bodyColor: AppColors.onSurface,
+        displayColor: AppColors.onSurface,
       )
       .copyWith(
         headlineMedium: const TextStyle(
@@ -57,23 +61,27 @@ ThemeData buildAppTheme() {
           fontSize: 24,
           fontWeight: FontWeight.w700,
           height: 1.3,
+          color: AppColors.onSurface,
         ),
         titleLarge: const TextStyle(
           fontFamily: 'Vazirmatn',
           fontSize: 19,
           fontWeight: FontWeight.w700,
           height: 1.3,
+          color: AppColors.onSurface,
         ),
         titleMedium: const TextStyle(
           fontFamily: 'Vazirmatn',
           fontSize: 15,
           fontWeight: FontWeight.w600,
           height: 1.4,
+          color: AppColors.onSurface,
         ),
         bodyMedium: const TextStyle(
           fontFamily: 'Vazirmatn',
           fontSize: 13.5,
           height: 1.6,
+          color: AppColors.onSurface,
         ),
         bodySmall: const TextStyle(
           fontFamily: 'Vazirmatn',
@@ -102,9 +110,9 @@ ThemeData buildAppTheme() {
         fontFamily: 'Vazirmatn',
         fontSize: 19,
         fontWeight: FontWeight.w700,
-        color: Colors.white,
+        color: AppColors.onSurface,
       ),
-      iconTheme: IconThemeData(color: Colors.white),
+      iconTheme: IconThemeData(color: AppColors.onSurface),
     ),
     cardTheme: CardThemeData(
       color: AppColors.surface,
@@ -112,7 +120,7 @@ ThemeData buildAppTheme() {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         side: const BorderSide(color: AppColors.border),
       ),
     ),
@@ -123,7 +131,7 @@ ThemeData buildAppTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.bgSoft,
+      fillColor: AppColors.surface,
       hintStyle: const TextStyle(
         fontFamily: 'Vazirmatn',
         color: AppColors.muted,
@@ -154,7 +162,7 @@ ThemeData buildAppTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.onPrimary,
         disabledBackgroundColor: AppColors.surfaceHigh,
         disabledForegroundColor: AppColors.muted,
         minimumSize: const Size(48, 48),
@@ -171,7 +179,7 @@ ThemeData buildAppTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.onSurface,
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         side: const BorderSide(color: AppColors.borderStrong),
@@ -196,13 +204,13 @@ ThemeData buildAppTheme() {
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(foregroundColor: Colors.white),
+      style: IconButton.styleFrom(foregroundColor: AppColors.onSurface),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: AppColors.surfaceHigh,
       contentTextStyle: const TextStyle(
         fontFamily: 'Vazirmatn',
-        color: Colors.white,
+        color: AppColors.onSurface,
         fontSize: 13,
       ),
       behavior: SnackBarBehavior.floating,
@@ -216,13 +224,13 @@ ThemeData buildAppTheme() {
         fontFamily: 'Vazirmatn',
         fontSize: 17,
         fontWeight: FontWeight.w700,
-        color: Colors.white,
+        color: AppColors.onSurface,
       ),
       contentTextStyle: const TextStyle(
         fontFamily: 'Vazirmatn',
         fontSize: 13.5,
         height: 1.7,
-        color: Colors.white,
+        color: AppColors.onSurface,
       ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
@@ -233,9 +241,9 @@ ThemeData buildAppTheme() {
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppColors.bgSoft,
+      backgroundColor: AppColors.surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: AppColors.primary.withValues(alpha: 0.16),
+      indicatorColor: AppColors.onSurface,
       height: 68,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -244,14 +252,14 @@ ThemeData buildAppTheme() {
           fontFamily: 'Vazirmatn',
           fontSize: 11,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? AppColors.primary : AppColors.muted,
+          color: selected ? AppColors.onSurface : AppColors.muted,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
           size: 24,
-          color: selected ? AppColors.primary : AppColors.muted,
+          color: selected ? AppColors.surface : AppColors.muted,
         );
       }),
     ),
@@ -261,7 +269,7 @@ ThemeData buildAppTheme() {
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? Colors.white
+            ? AppColors.onPrimary
             : AppColors.muted,
       ),
       trackColor: WidgetStateProperty.resolveWith(

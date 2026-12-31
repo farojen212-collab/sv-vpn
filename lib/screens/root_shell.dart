@@ -21,14 +21,12 @@ class _NavPillItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    required this.colors,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final List<Color> colors;
 
   @override
   Widget build(BuildContext context) {
@@ -47,26 +45,16 @@ class _NavPillItem extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(15),
-                  gradient: selected
-                      ? LinearGradient(
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                          colors: colors,
-                        )
-                      : null,
-                  color: selected ? null : Colors.white.withValues(alpha: 0.06),
-                  border: Border.all(
-                    color: selected
-                        ? Colors.white.withValues(alpha: 0.28)
-                        : Colors.white.withValues(alpha: 0.10),
-                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  color: selected
+                      ? AppColors.onSurface
+                      : Colors.white.withValues(alpha: 0.05),
                   boxShadow: selected
                       ? [
                           BoxShadow(
-                            color: colors.last.withValues(alpha: 0.45),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
+                            color: Colors.black.withValues(alpha: 0.45),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
                         ]
                       : null,
@@ -74,7 +62,7 @@ class _NavPillItem extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 21,
-                  color: selected ? Colors.white : AppColors.muted,
+                  color: selected ? AppColors.surface : AppColors.muted,
                 ),
               ),
               const SizedBox(height: 4),
@@ -86,7 +74,7 @@ class _NavPillItem extends StatelessWidget {
                   fontFamily: 'Vazirmatn',
                   fontSize: 9.5,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? Colors.white : AppColors.muted,
+                  color: selected ? AppColors.onSurface : AppColors.muted,
                 ),
               ),
             ],
@@ -320,21 +308,16 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                       gradient: const LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0xE61B2945), Color(0xE60A1122)],
+                        colors: [Color(0xF229282E), Color(0xF21C1B1F)],
                       ),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.16),
+                        color: Colors.white.withValues(alpha: 0.08),
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          blurRadius: 28,
+                          color: Colors.black.withValues(alpha: 0.55),
+                          blurRadius: 26,
                           offset: const Offset(0, 12),
-                        ),
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.10),
-                          blurRadius: 28,
-                          spreadRadius: 1,
                         ),
                       ],
                     ),
@@ -345,50 +328,30 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                           label: 'اتصال',
                           selected: tab == 0,
                           onTap: () => _app.goTab(0),
-                          colors: const [
-                            Color(0xFF3B82F6),
-                            Color(0xFF22D3EE),
-                          ],
                         ),
                         _NavPillItem(
                           icon: Icons.dns_rounded,
                           label: 'سرورها',
                           selected: tab == 1,
                           onTap: () => _app.goTab(1),
-                          colors: const [
-                            Color(0xFF0EA5E9),
-                            Color(0xFF6366F1),
-                          ],
                         ),
                         _NavPillItem(
                           icon: Icons.vpn_key_rounded,
                           label: 'OpenVPN',
                           selected: tab == 2,
                           onTap: () => _app.goTab(2),
-                          colors: const [
-                            Color(0xFF8B5CF6),
-                            Color(0xFFD946EF),
-                          ],
                         ),
                         _NavPillItem(
                           icon: Icons.public_rounded,
                           label: 'سرویس‌ها',
                           selected: tab == 3,
                           onTap: () => _app.goTab(3),
-                          colors: const [
-                            Color(0xFF10B981),
-                            Color(0xFF14B8A6),
-                          ],
                         ),
                         _NavPillItem(
                           icon: Icons.terminal_rounded,
                           label: 'گزارش‌ها',
                           selected: tab == 4,
                           onTap: () => _app.goTab(4),
-                          colors: const [
-                            Color(0xFFF59E0B),
-                            Color(0xFFFB923C),
-                          ],
                         ),
                       ],
                     ),
@@ -448,28 +411,28 @@ class _ShellAmbientState extends State<_ShellAmbient> {
   static List<Color> _paletteFor({required bool connected, required bool busy}) {
     if (connected) {
       return const [
-        Color(0x6634D399),
-        Color(0x6622D3EE),
-        Color(0x553B82F6),
-        Color(0x4D8B5CF6),
-        Color(0x14FFFFFF),
+        Color(0x4D81C995),
+        Color(0x3D8AB4F8),
+        Color(0x3381C995),
+        Color(0x2E90CAF9),
+        Color(0x10FFFFFF),
       ];
     }
     if (busy) {
       return const [
-        Color(0x66F59E0B),
-        Color(0x55FB7185),
-        Color(0x553B82F6),
-        Color(0x4D8B5CF6),
-        Color(0x14FFFFFF),
+        Color(0x4DFDD663),
+        Color(0x3DCF6679),
+        Color(0x338AB4F8),
+        Color(0x2EC58AF9),
+        Color(0x10FFFFFF),
       ];
     }
     return const [
-      Color(0x664A7DFF),
-      Color(0x557C3AED),
-      Color(0x5538BDF8),
-      Color(0x4D22D3EE),
-      Color(0x12FFFFFF),
+      Color(0x4D8AB4F8),
+      Color(0x3D90CAF9),
+      Color(0x337CACFF),
+      Color(0x2EC58AF9),
+      Color(0x0EFFFFFF),
     ];
   }
 

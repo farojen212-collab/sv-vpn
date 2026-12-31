@@ -1,7 +1,7 @@
 name: takvpn
 description: "SV VPN - unified free VPN client (sing-box, OpenVPN, built-in WARP/Psiphon/Tor/Geph/URnetwork/Lantern, Outline/Shadowmere, Amnezia and Mahsa NG configs, Orbot)."
 publish_to: 'none'
-version: 1.7.0+6005
+version: 1.7.1+6006
 
 environment:
   sdk: ^3.12.2
@@ -33,6 +33,7 @@ flutter:
   assets:
     - assets/free/shadowmere_seed.json
     - assets/free/amnezia_seed.json
+    - assets/images/mlm/
   fonts:
     - family: Vazirmatn
       fonts:

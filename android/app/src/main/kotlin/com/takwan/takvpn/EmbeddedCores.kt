@@ -7,9 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import org.json.JSONObject
 import java.io.File
-import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.net.Socket
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
@@ -56,6 +54,10 @@ object EmbeddedCores {
     private const val GEPH_CONNECT_TIMEOUT_MS = 4 * 60_000L
     private const val URNETWORK_CONNECT_TIMEOUT_MS = 16 * 60_000L
     private const val LANTERN_CONNECT_TIMEOUT_MS = 11 * 60_000L
+    private const val WARP_CONNECT_TIMEOUT_MS = 75_000L
+    private const val PSIPHON_CONNECT_SLACK_MS = 25_000L
+    private const val TOR_CONNECT_TIMEOUT_MS = 540_000L
+    private const val PROBE_WINDOW_MS = 25_000L
 
     private val KINDS = setOf("warp", "psiphon", "tor", "geph", "urnetwork", "lantern")
     private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -63,6 +65,9 @@ object EmbeddedCores {
     private val ANSI_RE = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
     private val LANTERN_LINE_RE = Regex("""^\[lantern]\s*(.*)$""")
     private val LANTERN_SERVERS_RE = Regex("""servers=(\d+)""")
+    private val PSIPHON_READY_RE = Regex("""\[\+\]\s*psiphon is ready""", RegexOption.IGNORE_CASE)
+    private val TOR_READY_RE = Regex("""\[\+\]\s*tor is ready""", RegexOption.IGNORE_CASE)
+    private val TOR_WAY_OPEN_RE = Regex("""the way out is open|got through""", RegexOption.IGNORE_CASE)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { runnable ->
@@ -103,10 +108,14 @@ object EmbeddedCores {
     }
 
     /** Starts [kind]; [reply] is invoked on the main thread. */
-    fun start(kind: String, reply: (Map<String, Any?>) -> Unit) {
+    fun start(
+        kind: String,
+        options: JSONObject = JSONObject(),
+        reply: (Map<String, Any?>) -> Unit,
+    ) {
         worker.execute {
             val result = try {
-                startInternal(kind)
+                startInternal(kind, options)
             } catch (e: Exception) {
                 mapOf(
                     "ok" to false,
@@ -183,7 +192,7 @@ object EmbeddedCores {
 
     // --- start / stop -------------------------------------------------------
 
-    private fun startInternal(kind: String): Map<String, Any?> {
+    private fun startInternal(kind: String, options: JSONObject): Map<String, Any?> {
         val unavailable = unavailableError(kind)
         if (unavailable != null) {
             return mapOf("ok" to false, "phase" to "error", "error" to unavailable)
@@ -223,52 +232,7 @@ object EmbeddedCores {
             return mapOf("ok" to true) + status()
         }
 
-        val bin = File(libs, LIB_AETHER)
-        try {
-            if (!bin.canExecute()) bin.setExecutable(true, false)
-        } catch (_: Exception) {
-        }
-
-        val configPath = File(stateDir, "aether.toml").absolutePath
-        val args = buildArgs(kind, port, configPath, libs.absolutePath)
-
-        val processBuilder = ProcessBuilder(listOf(bin.absolutePath) + args)
-            .directory(stateDir)
-            .redirectErrorStream(true)
-        val env = processBuilder.environment()
-        val proxyVars = setOf(
-            "HTTP_PROXY",
-            "HTTPS_PROXY",
-            "ALL_PROXY",
-            "SOCKS_PROXY",
-            "NO_PROXY",
-            "RUST_LOG",
-        )
-        env.keys
-            .filter { key ->
-                val upper = key.uppercase()
-                upper.startsWith("AETHER_") || upper in proxyVars
-            }
-            .forEach { env.remove(it) }
-        // Android has no writable /tmp; Rust's temp_dir honours TMPDIR.
-        env["TMPDIR"] = context.cacheDir.absolutePath
-
-        val process = try {
-            processBuilder.start()
-        } catch (e: Exception) {
-            return mapOf(
-                "ok" to false,
-                "phase" to "error",
-                "error" to "spawn_failed",
-                "logs" to listOfNotNull(e.message?.take(MAX_LOG_LINE_CHARS)),
-            )
-        }
-
-        val session = Session(kind, process, port, stateDir)
-        current = session
-        startLogReader(session, process)
-        startWatcher(session, generation)
-        return mapOf("ok" to true) + status()
+        return startAetherKind(kind, context, libs, stateDir, port, options, generation)
     }
 
     private fun stopInternal() {
@@ -326,34 +290,638 @@ object EmbeddedCores {
         }
     }
 
-    private fun buildArgs(kind: String, port: Int, configPath: String, nativeLibDir: String): List<String> {
-        val bind = "127.0.0.1:$port"
-        return when (kind) {
-            "warp" -> listOf(
-                "--bind", bind,
-                "--config", configPath,
-                "--scan", "balanced",
-                "--ip", "v4",
-                "--protocol", "masque",
-                "--h3",
-                "--keepalive", "5",
-            )
-            "psiphon" -> listOf(
-                "--bind", bind,
-                "--config", configPath,
-                "--psiphon-only",
-                "--native-lib-dir", nativeLibDir,
-            )
-            else -> listOf(
-                "--bind", bind,
-                "--config", configPath,
-                "--tor-only",
-                "--native-lib-dir", nativeLibDir,
+    private fun freePort(): Int = ServerSocket(0).use { it.localPort }
+
+    // --- Aether lifecycle (WARP / Psiphon Turbo / Tor) ----------------------
+
+    private fun startAetherKind(
+        kind: String,
+        context: Context,
+        libs: File,
+        stateDir: File,
+        port: Int,
+        options: JSONObject,
+        generation: Long,
+    ): Map<String, Any?> {
+        val bin = File(libs, LIB_AETHER)
+        if (!bin.isFile) {
+            return mapOf("ok" to false, "phase" to "error", "error" to "missing_core")
+        }
+        try {
+            if (!bin.canExecute()) bin.setExecutable(true, false)
+        } catch (_: Exception) {
+        }
+        val session = Session(kind, null, port, stateDir)
+        session.lockLogProgress = true
+        current = session
+        startAetherWatcher(session, generation, kind, context, libs, options)
+        return mapOf("ok" to true) + status()
+    }
+
+    /**
+     * The engine reads every setting from AETHER_* environment variables; spawning
+     * it with no arguments avoids the CLI flag layer entirely. Inherited proxy
+     * variables and stale AETHER_* values are removed by [spawnAether].
+     */
+    private fun baseAetherEnv(
+        context: Context,
+        port: Int,
+        configPath: String,
+        libs: File,
+    ): MutableMap<String, String> {
+        val env = mutableMapOf<String, String>()
+        env["RUST_BACKTRACE"] = "1"
+        env["RUST_LOG"] = "info,aether::prober=trace"
+        env["AETHER_LOG_LEVEL"] = "info"
+        env["AETHER_SOCKS"] = "127.0.0.1:$port"
+        env["AETHER_CONFIG"] = configPath
+        env["AETHER_NATIVE_LIB_DIR"] = libs.absolutePath
+        // Android has no writable /tmp; Rust's temp_dir honours TMPDIR.
+        env["TMPDIR"] = context.cacheDir.absolutePath
+        return env
+    }
+
+    private fun spawnAether(
+        context: Context,
+        bin: File,
+        workDir: File,
+        envOverrides: Map<String, String>,
+    ): Process {
+        val pb = ProcessBuilder(listOf(bin.absolutePath))
+            .directory(workDir)
+            .redirectErrorStream(true)
+        val env = pb.environment()
+        val proxyAndLog = setOf(
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "SOCKS_PROXY",
+            "NO_PROXY",
+            "RUST_LOG",
+            "RUST_BACKTRACE",
+        )
+        env.keys
+            .filter { key ->
+                val upper = key.uppercase()
+                upper.startsWith("AETHER_") || upper in proxyAndLog
+            }
+            .toList()
+            .forEach { env.remove(it) }
+        env.putAll(envOverrides)
+        return pb.start()
+    }
+
+    private fun startAetherWatcher(
+        session: Session,
+        generation: Long,
+        kind: String,
+        context: Context,
+        libs: File,
+        options: JSONObject,
+    ) {
+        Thread {
+            try {
+                when (kind) {
+                    "warp" -> runWarpLadder(session, generation, context, libs, options)
+                    "psiphon" -> runPsiphonLadder(session, generation, context, libs)
+                    "tor" -> runTor(session, generation, context, libs, options)
+                }
+            } catch (e: Exception) {
+                if (coreActive(session, generation)) {
+                    session.addLine("$kind error: " + (e.message ?: e.javaClass.simpleName))
+                    failSession(
+                        session,
+                        generation,
+                        "${kind}_failed:" + (e.message ?: e.javaClass.simpleName),
+                    )
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "embedded-$kind-watch"
+            start()
+        }
+    }
+
+    private fun runWarpLadder(
+        session: Session,
+        generation: Long,
+        context: Context,
+        libs: File,
+        options: JSONObject,
+    ) {
+        val protocol = options.optString("protocol", "masque").trim().lowercase().let {
+            if (it == "masque" || it == "wg" || it == "gool") it else "masque"
+        }
+        val scan = options.optString("scan", "turbo").trim().lowercase().let {
+            when (it) {
+                "turbo", "balanced", "thorough", "verified", "ironclad" -> it
+                "stealth" -> "verified"
+                else -> "turbo"
+            }
+        }
+        val ip = options.optString("ip", "v4").trim().lowercase().let {
+            if (it == "v4" || it == "v6" || it == "both") it else "v4"
+        }
+        val carrierApplies = protocol == "masque" || protocol == "gool"
+        val network = AetherMemory.networkKey(context)
+        val remembered = if (carrierApplies) {
+            AetherMemory.getCarrier(context, network, protocol)
+        } else {
+            null
+        }
+        val carriers: List<AetherCarrier?> = if (carrierApplies) {
+            AetherCarrier.ladder(remembered)
+        } else {
+            listOf(null)
+        }
+        val total = carriers.size
+        var sawProxy = false
+        session.addLine(
+            "WARP: protocol=$protocol scan=$scan ip=$ip" +
+                if (remembered != null) " (remembered carrier: ${remembered.label})" else "",
+        )
+        for ((index, carrier) in carriers.withIndex()) {
+            if (!coreActive(session, generation)) return
+            val label = carrier?.label ?: protocol
+            val prefix = if (carrierApplies) "WARP [${index + 1}/$total] $label" else "WARP ($protocol)"
+            session.addLine("$prefix: starting…")
+            val port = freePort()
+            session.port = port
+            val attemptDir = File(session.dir, "attempt").apply { mkdirs() }
+            val configFile = File(attemptDir, "aether.toml")
+            val env = baseAetherEnv(context, port, configFile.absolutePath, libs)
+            env["AETHER_PROTOCOL"] = protocol
+            env["AETHER_SCAN"] = scan
+            env["AETHER_IP"] = ip
+            env["AETHER_QUICK_RECONNECT"] = "1"
+            // MASQUE reads noize.rs ("firewall"); WireGuard/gool read aethernoize.rs ("balanced").
+            env["AETHER_NOIZE"] = if (protocol == "masque") "firewall" else "balanced"
+            if (carrier != null) {
+                env["AETHER_MASQUE_HTTP2"] = if (carrier.transport == "h2") "1" else "0"
+                env["AETHER_MASQUE_H2_FRAGMENT"] = if (carrier.fragment) "1" else "0"
+                if (carrier.semiPython) env.putAll(SEMI_PYTHON_TLS_ENV)
+            }
+            val tracker = AetherStageTracker()
+            val process = try {
+                spawnAether(context, File(libs, LIB_AETHER), attemptDir, env)
+            } catch (e: Exception) {
+                session.addLine("$prefix: could not start (${e.message ?: e.javaClass.simpleName})")
+                continue
+            }
+            session.process = process
+            startAetherLogReader(session, process, "warp", tracker)
+            val connectDeadline = SystemClock.elapsedRealtime() + WARP_CONNECT_TIMEOUT_MS
+            var reachedConnected = false
+            while (coreActive(session, generation) && processAlive(process)) {
+                if (tracker.isConnected()) {
+                    reachedConnected = true
+                    break
+                }
+                if (SystemClock.elapsedRealtime() >= connectDeadline) break
+                sleepQuiet(250)
+            }
+            if (!coreActive(session, generation)) {
+                killProcess(process)
+                return
+            }
+            if (!processAlive(process)) {
+                session.addLine("$prefix: engine exited before connecting (${exitCodeOf(process)})")
+                logProbeSummary(session)
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            if (!reachedConnected) {
+                session.addLine(
+                    "$prefix: no connected state after ${WARP_CONNECT_TIMEOUT_MS / 1000}s",
+                )
+                logProbeSummary(session)
+                killProcess(process)
+                cleanupHelpers()
+                sleepQuiet(200)
+                continue
+            }
+            // Stage CONNECTED alone is not proof: require an answering SOCKS port and a
+            // real request carried through it before reporting ready.
+            session.progress = maxOf(session.progress ?: 0, 85)
+            if (!waitSocks(session, process, generation, 8_000L)) {
+                session.addLine("$prefix: SOCKS listener did not answer")
+                killProcess(process)
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            sawProxy = true
+            session.progress = maxOf(session.progress ?: 0, 92)
+            val probe = SocksProbe.waitForData(port, PROBE_WINDOW_MS) {
+                coreActive(session, generation) && processAlive(process)
+            }
+            if (!probe.ok) {
+                session.addLine("$prefix: data check failed — ${probe.detail}")
+                killProcess(process)
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            if (!coreActive(session, generation)) {
+                killProcess(process)
+                return
+            }
+            if (!processAlive(process)) {
+                session.addLine("$prefix: engine exited during the data check")
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            if (carrier != null) {
+                AetherMemory.rememberCarrier(context, network, protocol, carrier)
+            }
+            session.readyAtMs = System.currentTimeMillis()
+            session.phase = "ready"
+            session.progress = null
+            session.error = null
+            session.addLine("$prefix: connected (${probe.detail}).")
+            monitorReady(session, generation, process, "WARP")
+            return
+        }
+        if (!coreActive(session, generation)) return
+        if (carrierApplies) AetherMemory.forgetCarrier(context, network, protocol)
+        session.addLine("WARP: no carrier could connect on this network.")
+        failSession(session, generation, if (sawProxy) "warp_probe_failed" else "warp_failed")
+    }
+
+    private data class PsiphonRung(val mode: String, val readySecs: Int)
+
+    private val PSIPHON_RUNGS = listOf(
+        PsiphonRung("cdn", 75),
+        PsiphonRung("direct", 65),
+        PsiphonRung("auto", 100),
+    )
+
+    /**
+     * Psiphon Turbo: domain-fronted CDN first, then straight to Psiphon's servers,
+     * then all protocols together. The rung that last carried a tunnel is tried
+     * first next time. Each rung gets its own folder so stale dat files from a
+     * failed rung cannot poison the next one.
+     */
+    private fun runPsiphonLadder(
+        session: Session,
+        generation: Long,
+        context: Context,
+        libs: File,
+    ) {
+        val remembered = AetherMemory.psiphonRung(context)
+        val rungs = (PSIPHON_RUNGS.filter { it.mode == remembered } + PSIPHON_RUNGS)
+            .distinctBy { it.mode }
+        session.addLine("Psiphon Turbo: methods ${rungs.joinToString(" → ") { it.mode }}")
+        var sawProxy = false
+        for ((index, rung) in rungs.withIndex()) {
+            if (!coreActive(session, generation)) return
+            val prefix = "Psiphon [${index + 1}/${rungs.size}] ${rung.mode}"
+            session.addLine("$prefix: starting…")
+            if ((session.progress ?: 0) < 10) session.progress = 10
+            val port = freePort()
+            session.port = port
+            val rungDir = File(session.dir, "rung-${rung.mode}")
+            runCatching {
+                if (rungDir.exists()) rungDir.deleteRecursively()
+            }
+            rungDir.mkdirs()
+            val configFile = File(rungDir, "aether.toml")
+            val env = baseAetherEnv(context, port, configFile.absolutePath, libs)
+            env["AETHER_PSIPHON"] = "only"
+            env["AETHER_PSIPHON_MODE"] = rung.mode
+            env["AETHER_PSIPHON_READY_SECS"] = rung.readySecs.toString()
+            env["AETHER_PSIPHON_DIR"] = rungDir.absolutePath
+            val tracker = AetherStageTracker()
+            val process = try {
+                spawnAether(context, File(libs, LIB_AETHER), rungDir, env)
+            } catch (e: Exception) {
+                session.addLine("$prefix: could not start (${e.message ?: e.javaClass.simpleName})")
+                continue
+            }
+            session.process = process
+            session.readyMarkerSeen = false
+            startAetherLogReader(session, process, "psiphon", tracker)
+            val connectDeadline = SystemClock.elapsedRealtime() +
+                rung.readySecs * 1000L + PSIPHON_CONNECT_SLACK_MS
+            var ready = false
+            while (coreActive(session, generation) && processAlive(process)) {
+                if (session.readyMarkerSeen) {
+                    ready = true
+                    break
+                }
+                if (SystemClock.elapsedRealtime() >= connectDeadline) break
+                sleepQuiet(250)
+            }
+            if (!coreActive(session, generation)) {
+                killProcess(process)
+                return
+            }
+            if (!processAlive(process)) {
+                session.addLine(
+                    "$prefix: engine exited before the tunnel was ready (${exitCodeOf(process)})",
+                )
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            if (!ready) {
+                session.addLine("$prefix: Psiphon did not come up in ${rung.readySecs}s")
+                killProcess(process)
+                cleanupHelpers()
+                sleepQuiet(200)
+                continue
+            }
+            session.progress = maxOf(session.progress ?: 0, 85)
+            if (!waitSocks(session, process, generation, 10_000L)) {
+                session.addLine("$prefix: SOCKS listener did not answer")
+                killProcess(process)
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            sawProxy = true
+            session.progress = maxOf(session.progress ?: 0, 92)
+            val probe = SocksProbe.waitForData(port, PROBE_WINDOW_MS) {
+                coreActive(session, generation) && processAlive(process)
+            }
+            if (!probe.ok) {
+                session.addLine("$prefix: data check failed — ${probe.detail}")
+                killProcess(process)
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            if (!coreActive(session, generation)) {
+                killProcess(process)
+                return
+            }
+            if (!processAlive(process)) {
+                session.addLine("$prefix: engine exited during the data check")
+                cleanupHelpers()
+                sleepQuiet(150)
+                continue
+            }
+            AetherMemory.rememberPsiphonRung(context, rung.mode)
+            session.readyAtMs = System.currentTimeMillis()
+            session.phase = "ready"
+            session.progress = null
+            session.error = null
+            session.addLine("$prefix: connected (${probe.detail}).")
+            monitorReady(session, generation, process, "Psiphon Turbo")
+            return
+        }
+        if (!coreActive(session, generation)) return
+        session.addLine("Psiphon Turbo: no method could connect on this network.")
+        failSession(session, generation, if (sawProxy) "psiphon_probe_failed" else "psiphon_failed")
+    }
+
+    private fun runTor(
+        session: Session,
+        generation: Long,
+        context: Context,
+        libs: File,
+        options: JSONObject,
+    ) {
+        val country = options.optString("torCountry", "ir").trim().lowercase()
+            .filter { it in 'a'..'z' }
+            .take(2)
+            .takeIf { it.length == 2 } ?: "ir"
+        val port = freePort()
+        session.port = port
+        val torDir = File(session.dir, "tor").apply { mkdirs() }
+        val configFile = File(session.dir, "aether.toml")
+        val env = baseAetherEnv(context, port, configFile.absolutePath, libs)
+        env["AETHER_TOR"] = "only"
+        env["AETHER_TOR_DIR"] = torDir.absolutePath
+        env["AETHER_TOR_DIRECT_SECS"] = "45"
+        env["AETHER_TOR_STALL_SECS"] = "75"
+        env["AETHER_TOR_BRIDGE_SECS"] = "180"
+        env["AETHER_TOR_COUNTRY"] = country
+        val tracker = AetherStageTracker()
+        session.addLine("Tor: starting (country=$country; direct, then bridges)…")
+        session.progress = 6
+        val process = try {
+            spawnAether(context, File(libs, LIB_AETHER), session.dir, env)
+        } catch (e: Exception) {
+            session.addLine("Tor: could not start (${e.message ?: e.javaClass.simpleName})")
+            failSession(session, generation, "tor_failed")
+            return
+        }
+        session.process = process
+        session.readyMarkerSeen = false
+        startAetherLogReader(session, process, "tor", tracker)
+        val deadline = SystemClock.elapsedRealtime() + TOR_CONNECT_TIMEOUT_MS
+        var ready = false
+        while (coreActive(session, generation) && processAlive(process)) {
+            if (session.readyMarkerSeen) {
+                ready = true
+                break
+            }
+            if (SystemClock.elapsedRealtime() >= deadline) break
+            sleepQuiet(300)
+        }
+        if (!coreActive(session, generation)) {
+            killProcess(process)
+            return
+        }
+        if (!processAlive(process)) {
+            session.addLine("Tor: engine exited before the tunnel was ready (${exitCodeOf(process)})")
+            failSession(session, generation, "tor_failed")
+            return
+        }
+        if (!ready) {
+            session.addLine("Tor: timed out waiting for Tor to bootstrap")
+            failSession(session, generation, "tor_failed")
+            return
+        }
+        session.progress = maxOf(session.progress ?: 0, 88)
+        if (!waitSocks(session, process, generation, 12_000L)) {
+            session.addLine("Tor: SOCKS listener did not answer")
+            failSession(session, generation, "tor_failed")
+            return
+        }
+        session.progress = maxOf(session.progress ?: 0, 93)
+        val probe = SocksProbe.waitForData(port, PROBE_WINDOW_MS) {
+            coreActive(session, generation) && processAlive(process)
+        }
+        if (!probe.ok) {
+            session.addLine("Tor: data check failed — ${probe.detail}")
+            failSession(session, generation, "tor_probe_failed")
+            return
+        }
+        if (!coreActive(session, generation)) {
+            killProcess(process)
+            return
+        }
+        if (!processAlive(process)) {
+            failSession(session, generation, "tor_failed")
+            return
+        }
+        session.readyAtMs = System.currentTimeMillis()
+        session.phase = "ready"
+        session.progress = null
+        session.error = null
+        session.addLine("Tor: connected (${probe.detail}).")
+        monitorReady(session, generation, process, "Tor")
+    }
+
+    private fun startAetherLogReader(
+        session: Session,
+        process: Process,
+        kind: String,
+        tracker: AetherStageTracker,
+    ) {
+        Thread {
+            try {
+                process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.forEach { raw ->
+                        val line = AetherLogs.clean(raw)
+                        if (line.isEmpty()) return@forEach
+                        if (AetherLogs.isNoise(line)) return@forEach
+                        val probeReason = AetherLogs.probeFailureReason(line)
+                        if (probeReason != null) {
+                            recordProbeFailure(session, probeReason)
+                            return@forEach
+                        }
+                        val classified = AetherLogs.classify(line)
+                        if (classified != null) {
+                            val (stage, label) = classified
+                            val changed = tracker.advance(stage, label)
+                            if (changed) {
+                                session.addLine("Aether: $label")
+                                if (session.phase != "ready") {
+                                    val pct = warpProgress(stage)
+                                    if (pct > (session.progress ?: 0)) session.progress = pct
+                                }
+                            }
+                        }
+                        if (kind == "psiphon") {
+                            val lower = line.lowercase()
+                            if ("starting psiphon" in lower && (session.progress ?: 0) < 15) {
+                                session.progress = 15
+                            }
+                            if ("reached a server" in lower && (session.progress ?: 0) < 55) {
+                                session.progress = 55
+                            }
+                            if (PSIPHON_READY_RE.containsMatchIn(line)) {
+                                session.readyMarkerSeen = true
+                                if ((session.progress ?: 0) < 85) session.progress = 85
+                            }
+                        } else if (kind == "tor") {
+                            val lower = line.lowercase()
+                            when {
+                                "bootstrapping tor" in lower -> {
+                                    if ((session.progress ?: 0) < 20) session.progress = 20
+                                }
+                                "trying a way out" in lower -> {
+                                    if ((session.progress ?: 0) < 32) session.progress = 32
+                                }
+                                TOR_WAY_OPEN_RE.containsMatchIn(line) -> {
+                                    if ((session.progress ?: 0) < 55) session.progress = 55
+                                }
+                            }
+                            if (TOR_READY_RE.containsMatchIn(line)) {
+                                session.readyMarkerSeen = true
+                                if ((session.progress ?: 0) < 85) session.progress = 85
+                            }
+                        }
+                        session.addLine(line)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }.apply {
+            isDaemon = true
+            name = "embedded-$kind-log"
+            start()
+        }
+    }
+
+    private fun warpProgress(stage: AetherLogs.Stage): Int = when (stage) {
+        AetherLogs.Stage.IDENTITY -> 8
+        AetherLogs.Stage.QUICKCHECK -> 14
+        AetherLogs.Stage.SCAN -> 24
+        AetherLogs.Stage.SELECTED -> 40
+        AetherLogs.Stage.HANDSHAKE -> 52
+        AetherLogs.Stage.TUNNEL -> 64
+        AetherLogs.Stage.VALIDATE -> 76
+        AetherLogs.Stage.CONNECTED -> 85
+        AetherLogs.Stage.RECONNECTING -> 40
+        else -> 4
+    }
+
+    private fun recordProbeFailure(session: Session, reason: String) {
+        val key = reason.trim().lowercase().take(60)
+        var total: Int
+        synchronized(session.probeFailures) {
+            session.probeFailures[key] = (session.probeFailures[key] ?: 0) + 1
+            session.probeFailureTotal++
+            total = session.probeFailureTotal
+        }
+        if (total == 100 || total == 500 || total == 1500) {
+            session.addLine("Aether: $total candidates rejected so far — ${probeSummary(session)}")
+        }
+    }
+
+    private fun probeSummary(session: Session): String =
+        synchronized(session.probeFailures) {
+            session.probeFailures.entries.sortedByDescending { it.value }.take(3)
+                .joinToString(", ") { "${it.key} ×${it.value}" }
+                .ifEmpty { "no details" }
+        }
+
+    private fun logProbeSummary(session: Session) {
+        if (session.probeFailureTotal > 0) {
+            session.addLine(
+                "Aether: ${session.probeFailureTotal} candidate(s) rejected — ${probeSummary(session)}",
             )
         }
     }
 
-    private fun freePort(): Int = ServerSocket(0).use { it.localPort }
+    private fun waitSocks(
+        session: Session,
+        process: Process,
+        generation: Long,
+        timeoutMs: Long,
+    ): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (coreActive(session, generation) && processAlive(process)) {
+            if (socksReady(session.port)) return true
+            if (SystemClock.elapsedRealtime() >= deadline) return false
+            sleepQuiet(200)
+        }
+        return false
+    }
+
+    private fun monitorReady(
+        session: Session,
+        generation: Long,
+        process: Process,
+        label: String,
+    ) {
+        while (coreActive(session, generation)) {
+            if (!processAlive(process)) {
+                session.addLine("$label: core exited (${exitCodeOf(process) ?: "?"})")
+                failSession(session, generation, "core_exited:" + (exitCodeOf(process) ?: "?"))
+                return
+            }
+            sleepQuiet(800)
+        }
+    }
+
+    private fun failSession(session: Session, generation: Long, code: String) {
+        if (!coreActive(session, generation)) return
+        session.error = code
+        session.phase = "error"
+        session.process?.let { killProcess(it) }
+        cleanupHelpers()
+    }
+
+    private fun exitCodeOf(process: Process): Int? =
+        runCatching { process.exitValue() }.getOrNull()
 
     // --- Geph lifecycle -----------------------------------------------------
 
@@ -515,6 +1083,22 @@ object EmbeddedCores {
                     failGeph(session, generation, "geph_socks_not_ready")
                     return@Thread
                 }
+                // Prove the local proxy really carries data before declaring ready.
+                session.progress = 95
+                val probe = SocksProbe.waitForData(port, PROBE_WINDOW_MS) {
+                    gephActive(session, generation) && processAlive(process)
+                }
+                if (!gephActive(session, generation)) return@Thread
+                if (!processAlive(process)) {
+                    failGeph(session, generation, "geph_exited_early")
+                    return@Thread
+                }
+                if (!probe.ok) {
+                    session.addLine("Geph: data check failed — ${probe.detail}")
+                    failGeph(session, generation, "geph_data_probe_failed")
+                    return@Thread
+                }
+                session.addLine("Geph: data path verified (${probe.detail}).")
                 session.phase = "ready"
                 session.progress = null
                 session.readyAtMs = System.currentTimeMillis()
@@ -595,17 +1179,23 @@ object EmbeddedCores {
                 val runDir = UrnetworkCore.runDir(context)
                 session.addLine("URnetwork: starting core…")
                 session.progress = 6
-                val cmd = listOf(
+                val model = Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "Android"
+                val cmd = mutableListOf(
                     bin.absolutePath,
                     "-state", runDir.absolutePath,
                     "-account", UrnetworkCore.accountFile(context).absolutePath,
                     "-socks", "127.0.0.1:$port",
-                    "-desc", "SV VPN",
+                    "-desc", "SV VPN – $model",
                     "-memory", "64",
                     "-blocker",
                     "-control",
                     "-dns", UrnetworkCore.systemDns(context),
                 )
+                UrnetworkCore.cellularCountry(context)?.let { country ->
+                    cmd.add("-country")
+                    cmd.add(country)
+                    session.addLine("URnetwork: requesting providers for the mobile network's country ($country).")
+                }
                 val pb = ProcessBuilder(cmd)
                     .directory(runDir)
                     .redirectErrorStream(true)
@@ -638,6 +1228,22 @@ object EmbeddedCores {
                     sleepQuiet(300)
                 }
                 if (!coreActive(session, generation)) return@Thread
+                // Verify that the SOCKS proxy carries a real request before ready.
+                session.progress = 95
+                val probe = SocksProbe.waitForData(port, PROBE_WINDOW_MS) {
+                    coreActive(session, generation) && processAlive(process)
+                }
+                if (!coreActive(session, generation)) return@Thread
+                if (!processAlive(process)) {
+                    failCore(session, generation, urnetworkExitError(session, process))
+                    return@Thread
+                }
+                if (!probe.ok) {
+                    session.addLine("URnetwork: data check failed — ${probe.detail}")
+                    failCore(session, generation, "urnetwork_data_probe_failed")
+                    return@Thread
+                }
+                session.addLine("URnetwork: data path verified (${probe.detail}).")
                 session.phase = "ready"
                 session.progress = null
                 session.readyAtMs = System.currentTimeMillis()
@@ -971,7 +1577,7 @@ object EmbeddedCores {
     private class Session(
         val kind: String,
         @Volatile var process: Process?,
-        val port: Int,
+        @Volatile var port: Int,
         val dir: File,
     ) {
         val logs = ArrayDeque<String>()
@@ -982,6 +1588,11 @@ object EmbeddedCores {
         @Volatile var readyAtMs: Long = 0L
         @Volatile var stopped: Boolean = false
         @Volatile var lockLogProgress: Boolean = false
+        val stage = AetherStageTracker()
+        @Volatile var readyMarkerSeen: Boolean = false
+        @Volatile var sawPanic: Boolean = false
+        val probeFailures = HashMap<String, Int>()
+        @Volatile var probeFailureTotal: Int = 0
         @Volatile var urnetworkListening: Boolean = false
         @Volatile var urnetworkProviders: Int = 0
         @Volatile var urnetworkWindowAdded: Int = 0
@@ -1054,76 +1665,7 @@ object EmbeddedCores {
         }
     }
 
-    private fun startWatcher(session: Session, generation: Long) {
-        Thread {
-            val timeoutMs = when (session.kind) {
-                "psiphon" -> 180_000L
-                else -> 300_000L
-            }
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (!session.stopped && current === session && generation == opGeneration) {
-                val process = session.process
-                if (process == null || !processAlive(process)) {
-                    session.error = "core_exited:" + (session.exitCode() ?: "?")
-                    session.phase = "error"
-                    cleanupHelpers()
-                    return@Thread
-                }
-                if (socksReady(session.port)) {
-                    session.phase = "ready"
-                    session.progress = null
-                    session.readyAtMs = System.currentTimeMillis()
-                    break
-                }
-                if (System.currentTimeMillis() >= deadline) {
-                    session.error = "timeout"
-                    session.phase = "error"
-                    killProcess(process)
-                    sleepQuiet(220)
-                    cleanupHelpers()
-                    return@Thread
-                }
-                sleepQuiet(350)
-            }
-            // Readiness reached: keep an eye on the child until it stops.
-            while (!session.stopped && current === session && generation == opGeneration) {
-                val process = session.process
-                if (process == null || !processAlive(process)) {
-                    session.error = "core_exited:" + (session.exitCode() ?: "?")
-                    session.phase = "error"
-                    cleanupHelpers()
-                    return@Thread
-                }
-                sleepQuiet(1000)
-            }
-        }.apply {
-            isDaemon = true
-            name = "embedded-${session.kind}-watch"
-            start()
-        }
-    }
-
-    private fun socksReady(port: Int): Boolean {
-        return try {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress("127.0.0.1", port), 500)
-                socket.soTimeout = 600
-                val out = socket.getOutputStream()
-                out.write(byteArrayOf(5, 1, 0))
-                out.flush()
-                val reply = ByteArray(2)
-                var read = 0
-                while (read < 2) {
-                    val n = socket.getInputStream().read(reply, read, 2 - read)
-                    if (n < 0) break
-                    read += n
-                }
-                read == 2 && reply[0] == 5.toByte() && reply[1] == 0.toByte()
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun socksReady(port: Int): Boolean = SocksProbe.socksGreeting(port, 600)
 
     private fun processAlive(process: Process): Boolean =
         try {

@@ -61,15 +61,20 @@ Aether v2.5.0 آمده است در همین پوشه نگهداری می‌شو�
 
 ## اعلان و اعتبار MLM VPN (بند ۷ مجوز GPLv3)
 
-رابط کاربری SV VPN (صفحهٔ اصلی، پس‌زمینهٔ زندهٔ نورها، کارت‌های شیشه‌ای، ناوبری شناور،
-کارت‌های هسته و چیدمان خدمات) با الهام و اقتباس از پروژهٔ **MLM VPN** بازطراحی شده و
-«رادار اینترنت» SV VPN پرت‌شده و سازگارشدهٔ MLM Scout در همان پروژه است: قواعد و مدل
-نتیجه (`lib/services/radar/radar_models.dart`)، موتور و چرخهٔ بررسی
+رابط کاربری SV VPN (صفحهٔ اصلی، پالت Material 3 Google Dark، پس‌زمینهٔ زندهٔ نورها،
+کارت‌های شیشه‌ای/تیره، کاشی‌های برنامه، ناوبری شناور، کارت‌های هسته و چیدمان خدمات) با
+الهام و اقتباس از پروژهٔ **MLM VPN** بازطراحی شده و «رادار اینترنت» SV VPN پرت‌شده و
+سازگارشدهٔ MLM Scout در همان پروژه است: قواعد و مدل نتیجه
+(`lib/services/radar/radar_models.dart`)، موتور و چرخهٔ بررسی
 (`radar_controller.dart`)، امتیازدهی و خلاصه (`radar_score.dart`)، کاوش‌های شبکه
 (`radar_net.dart`)، تشخیص خط (`radar_line.dart`)، سوکت واسط (`socks_relay.dart`) و صفحهٔ
 رادار (`lib/screens/radar_screen.dart`). پل‌های Geph، URnetwork و Lantern (از جمله پوشش
-Go هستهٔ URnetwork) نیز از کد آن اقتباس شده‌اند. طبق شرط اعتبارسنجی (attribution) پروژهٔ
-MLM VPN در بند ۷ مجوز GPLv3:
+Go هستهٔ URnetwork)، نردبان حامل‌های WARP در `EmbeddedCores.kt`/`AetherSupport.kt` و
+تصاویر برنامه در `assets/images/mlm/` (ic_app_scout.png، ic_app_psiphon.png،
+ic_app_flux.png، ic_app_mae.png، ic_app_doctor.webp، ic_app_mlm_ai.webp) نیز از کد و
+دارایی‌های همان پروژهٔ GPL-3.0 اقتباس شده‌اند. فایل‌های اقتباسی سرآیند اعتبار دارند و
+متن کامل GPL-3.0 در `lyrebird-LICENSE-GPL3.txt` است. طبق شرط اعتبارسنجی (attribution)
+پروژهٔ MLM VPN در بند ۷ مجوز GPLv3:
 
 > **Original developer: mlmvpn** — <https://github.com/mlmvpn> —
 > <https://github.com/mlmvpn/mlmvpn_android>

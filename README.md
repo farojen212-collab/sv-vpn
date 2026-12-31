@@ -12,18 +12,23 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
 
 > **اعتبار و مجوز:** رابط کاربری SV VPN و «رادار اینترنت» آن با الهام و اقتباس از پروژهٔ
 > GPL-3.0 [MLM VPN](https://github.com/mlmvpn/mlmvpn_android) (از جمله MLM Scout) بازطراحی
-> شده و پل‌های Geph، URnetwork و Lantern نیز از کد آن اقتباس شده‌اند. طبق شرط اعتبار پروژهٔ
-> MLM VPN: **Original developer: mlmvpn** — <https://github.com/mlmvpn> —
-> <https://github.com/mlmvpn/mlmvpn_android>
+> شده و پل‌های Geph، URnetwork و Lantern و همچنین برخی تصاویر برنامه (آیکون‌های سایفون،
+> رادار/Scout، Flux، Mae، Doctor و MLM AI در `assets/images/mlm/`) از آن اقتباس شده‌اند.
+> طبق شرط اعتبار پروژهٔ MLM VPN: **Original developer: mlmvpn** —
+> <https://github.com/mlmvpn> — <https://github.com/mlmvpn/mlmvpn_android>
 
 ## قابلیت‌ها
 
-- **رابط کاربری بازطراحی‌شده (جدید در ۱.۵.۰؛ محیط تازه در ۱.۷.۰)**: صفحهٔ اصلی با کارت
-  اصلی اتصال و دکمهٔ دایره‌ای، شبکهٔ آیکون‌های رنگی با صفحه‌بندی، جست‌وجوی سریع
-  سرویس‌ها/ابزارها و نوار ناوبری شناور. در ۱.۷.۰ پس‌زمینهٔ زندهٔ نورهای شناور (بر اساس
-  وضعیت اتصال/بررسی)، کارت‌های شیشه‌ای، دکمه‌ها و نوار ناوبری شیشه‌ای رنگی و کارت
-  ورود سریع به «رادار اینترنت» در صفحهٔ اصلی اضافه شد. طراحی با الهام از MLM VPN انجام
-  شده است؛ اعتبار سازندهٔ اصلی در برنامه و مجوزها آمده است.
+- **رابط کاربری بازطراحی‌شده (جدید در ۱.۵.۰؛ محیط تازه در ۱.۷.۰؛ ظاهر MLM در ۱.۷.۱)**:
+  صفحهٔ اصلی با کارت اصلی اتصال و دکمهٔ دایره‌ای، شبکهٔ آیکون‌های رنگی با صفحه‌بندی،
+  جست‌وجوی سریع سرویس‌ها/ابزارها و نوار ناوبری شناور. در ۱.۷.۰ پس‌زمینهٔ زندهٔ نورهای
+  شناور، کارت‌های شیشه‌ای، دکمه‌ها و نوار ناوبری شیشه‌ای رنگی و کارت ورود سریع به «رادار
+  اینترنت» اضافه شد. در ۱.۷.۱ پالت Material 3 Google Dark (`#0F0F0F`/`#1C1B1F`/`#2A2930`
+  با آبی `#8AB4F8`، سبز `#81C995`، خطا `#CF6679`)، کارت اصلی تیرهٔ گوشه‌گرد با دکمهٔ
+  آبی، کاشی‌های مربعی ۴ستونه با تصاویر برنامهٔ MLM (سایفون، رادار/Scout، Flux، Mae،
+  Doctor و MLM AI) و نوار ناوبری قرصی با کاشی روشنِ انتخاب‌شده پیاده شد. طراحی و تصاویر
+  با الهام/اقتباس از MLM VPN (GPL-3.0، Original developer: mlmvpn) هستند؛ اعتبار سازندهٔ
+  اصلی در برنامه و مجوزها آمده است.
 - **رادار اینترنت (جدید در ۱.۷.۰)**: تشخیص واقعی نوع خط (Wi‑Fi/دیتا، اپراتور، IPv4/IPv6،
   UDP، DNS دستکاری‌شده، فیلتر نام سایت/SNI، DoH، HTTPS) و بررسی واقعی روش‌ها — WARP،
   Psiphon، sing-box (سرور فعال)، OpenVPN (پروفایل فعال)، URnetwork، Lantern، Geph و Tor —
@@ -33,13 +38,30 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
   می‌شود؛ «بهترین انتخاب برای اینترنت شما» فقط از میان تونل‌های کامل و سالم انتخاب
   می‌شود. حداکثر ۵ بررسی اخیر ذخیره و به همان شبکه (Wi‑Fi/اپراتور) گره می‌خورد؛ بررسی
   نیمه‌کاره قابل ادامه است. عدد اندازه‌گیری‌نشده همیشه «—» است نه صفر و نتیجهٔ نامشخص
-  صادقانه «نامشخص» می‌ماند. با الهام و اقتباس از MLM Scout در MLM VPN (GPL-3.0 —
+  صادقانه «نامشخص» می‌ماند. روش سایفون با برچسب «سایفون توربو» و همان هستهٔ واقعی
+  بررسی می‌شود. با الهام و اقتباس از MLM Scout در MLM VPN (GPL-3.0 —
   Original developer: mlmvpn — <https://github.com/mlmvpn/mlmvpn_android>).
-- **هسته‌های داخلی رایگان**: WARP (کلودفلر، MASQUE/HTTP3 از Aether v2.5.0)، Psiphon
-  (`psiphon-tunnel-core`)، Tor (Arti + پل‌های lyrebird)، **Geph 5**، **URnetwork (جدید در
-  ۱.۶.۰)** و **Lantern (جدید در ۱.۶.۰)** همه داخل خود برنامه اجرا می‌شوند و بدون کانفیگ،
-  ترافیک کل دستگاه را از شبکه‌های رایگانشان عبور می‌دهند. دکمهٔ اتصال/قطع، پیشرفت درصدی،
-  گزارش زندهٔ هسته و راهنمای خطا در تب «سرویس‌ها» و کارت اصلی موجود است.
+- **هسته‌های داخلی رایگان**: WARP (کلودفلر، MASQUE/HTTP3 از Aether v2.5.0)،
+  **سایفون توربو** (`psiphon-tunnel-core`)، Tor (Arti + پل‌های lyrebird)، **Geph 5**،
+  **URnetwork (جدید در ۱.۶.۰)** و **Lantern (جدید در ۱.۶.۰)** همه داخل خود برنامه اجرا
+  می‌شوند و بدون کانفیگ، ترافیک کل دستگاه را از شبکه‌های رایگانشان عبور می‌دهند. از
+  ۱.۷.۱ هیچ هسته‌ای فقط با بالا آمدن پردازه «متصل» اعلام نمی‌شود: هر هسته باید علاوه بر
+  مراحل راه‌اندازی، پاسخ SOCKS5 و عبور واقعی داده از پروکسی داخلی (HTTP 204 یا اتصال
+  TCP آزمایشی) را هم تأیید کند؛ در غیر این صورت خطای صادقانه نمایش داده می‌شود.
+  - **WARP (۱.۷.۱)**: نردبان حامل‌ها به‌ترتیب HTTP/3، HTTP/2، HTTP/2 با تکه‌تکه‌سازی TLS و
+    HTTP/2 نیمه‌پایتون را امتحان می‌کند، حامل موفق را برای همان شبکه/پروتکل به خاطر
+    می‌سپارد و گزینه‌های پروتکل (masque/wg/gool)، اسکن (turbo/balanced/thorough/verified/
+    ironclad) و IP (v4/v6/both) را به Aether می‌دهد.
+  - **سایفون توربو (۱.۷.۱)**: هستهٔ رسمی `psiphon-tunnel-core` داخل Aether 2.5.0 با
+    حالت `only`؛ سه روش CDN، مستقیم و همهٔ پروتکل‌ها را به‌ترتیب امتحان می‌کند، روش موفق
+    را به خاطر می‌سپارد و فقط پس از عبور داده از پروکسی «متصل» اعلام می‌کند. (حالت
+    «داخل پروکسی» در Aether 2.5.0 پشتیبانی نمی‌شود و وانمود نمی‌شود.)
+  - **Tor (۱.۷.۱)**: Arti با پل‌های lyrebird، انتخاب کشور خروج (پیش‌فرض `ir`) و
+    مهلت‌های واقعی اتصال مستقیم/پل؛ آمادگی فقط با گزارش `tor is ready`، پاسخ SOCKS5 و
+    عبور داده تأیید می‌شود.
+  - **Geph/URnetwork (۱.۷.۱)**: هر دو پیش از «متصل» شدن یک کاوش دادهٔ واقعی از SOCKS5
+    انجام می‌دهند؛ URnetwork توضیح دستگاه (`SV VPN – <model>`) و روی شبکهٔ همراه کشور
+    سلولی را هم به SDK می‌دهد.
   - **Geph 5.9.5**: کتابخانهٔ رسمی و بدون تغییر `libgeph.so` از APK رسمی Geph 5.9.5
     استخراج می‌شود و فقط روی `arm64-v8a` و `armeabi-v7a` در دسترس است (x86_64 پشتیبانی
     رسمی ندارد). در اولین اتصال، هسته روی همان گوشی یک پازل اثبات‌کار (PoW) حل می‌کند و
@@ -108,7 +130,7 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
   ندارد.
 - **تنظیمات**: اتصال خودکار در شروع برنامه، اتصال خودکار پس از روشن شدن گوشی، افزودن
   دکمهٔ Quick Settings، باز کردن تنظیمات VPN سیستم، مجوز اعلان.
-- **گزارش زندهٔ** هسته‌ها: sing-box، OpenVPN و هسته‌های داخلی WARP/Psiphon/Tor/Geph/URnetwork/Lantern.
+- **گزارش زندهٔ** هسته‌ها: sing-box، OpenVPN و هسته‌های داخلی WARP/سایفون توربو/Tor/Geph/URnetwork/Lantern، همراه با دکمه‌های «کپی گزارش» و «اشتراک‌گذاری» برای فرستادن گزارش واقعی به پشتیبانی.
 - **اعلان و نصب آپدیت درون‌برنامه‌ای**: هنگام باز شدن برنامه و برگشتن به آن، فایل
   `update.json` از GitHub Releases خوانده می‌شود (اول از آینهٔ `gh-proxy.com` برای
   شبکه‌های ایران، بعد آدرس‌های رسمی GitHub و jsDelivr). اگر نسخهٔ منتشرشده جدیدتر باشد،
@@ -159,12 +181,16 @@ Download the single universal APK from [GitHub Releases](https://github.com/faro
 - **Mask VPN، Mami VPN و Argo VPN** متن‌باز نیستند و هسته یا API عمومی قابل جاسازی
   ندارند؛ SV VPN وانمود نمی‌کند که آن‌ها را جاسازی کرده است. اگر کانفیگ یا لینک اشتراک
   واقعی آن‌ها را داری، از تب «سرورها» وارد کن تا با sing-box داخل SV VPN اجرا شود.
-  در مقابل Psiphon با هستهٔ رسمی متن‌باز `psiphon-tunnel-core`، Tor با Arti/lyrebird،
+  در مقابل سایفون توربو با هستهٔ رسمی متن‌باز `psiphon-tunnel-core`، Tor با Arti/lyrebird،
   WARP با Aether، Geph با `libgeph.so` رسمی، URnetwork با SDK رسمی آن و Lantern با هستهٔ
   متن‌باز Radiance داخل برنامه اجرا می‌شوند. هسته‌های داخلی روی `x86` ۳۲بیتی پشتیبانی
   نمی‌شوند؛ URnetwork و Lantern فقط `arm64-v8a` هستند و حجم APK را به‌طور محسوس (بیش از
-  ۱۰۰ مگابایت اضافه) افزایش می‌دهند. کد سازگارشدهٔ URnetwork/Lantern/Geph از MLM VPN
-  (GPL-3.0) اعتبار «Original developer: mlmvpn» را در خود دارد.
+  ۱۰۰ مگابایت اضافه) افزایش می‌دهند. کد سازگارشدهٔ URnetwork/Lantern/Geph، نردبان
+  حامل‌های WARP و تصاویر `assets/images/mlm/` از MLM VPN (GPL-3.0) اعتبار
+  «Original developer: mlmvpn» را در خود دارند. Aether 2.5.0 حالت «داخل پروکسی» برای
+  سایفون ندارد؛ سایفون توربو صادقانه از حالت only استفاده می‌کند. اتصال‌ها فقط پس از
+  کاوش دادهٔ واقعی SOCKS5 «متصل» اعلام می‌شوند و اگر شبکه یا فیلترینگ اجازه ندهد، خطای
+  شفاف نمایش داده می‌شود.
 - **رادار اینترنت** برای دیدن شبکهٔ واقعی گوشی ناچار است VPN خود برنامه را موقتاً خاموش
   کند؛ این کار فقط با تأیید کاربر انجام می‌شود و در پایان (حتی در صورت توقف یا خطا) VPN
   قبلی خودکار برمی‌گردد. بررسی روش‌های داخلی روی هستهٔ واقعی همان روش انجام می‌شود؛ پس
@@ -371,6 +397,12 @@ APKها با `useLegacyPackaging = true` ساخته می‌شوند تا فای�
   — راه‌اندازی هسته‌های داخلی WARP/Psiphon/Tor/Geph/URnetwork/Lantern، بررسی آماده‌بودن
   SOCKS5 محلی، اتصال sing-box به آن با مستثنا کردن بستهٔ خود برنامه از تونل، و پاک‌سازی
   پردازه‌های فرزند
+- `android/app/src/main/kotlin/com/takwan/takvpn/AetherSupport.kt` — نردبان حامل‌های WARP
+  (H3/H2/H2+Fragment/H2+Semi-Python)، محیط TLS، به‌خاطر‌سپاری حامل هر شبکه در
+  `aether_carrier`، رتبهٔ سایفون در `sv_psiphon`، پارسر گزارش و تشخیص panic
+- `android/app/src/main/kotlin/com/takwan/takvpn/SocksProbe.kt` — کاوش واقعی داده از
+  SOCKS5 (greeting + HTTP 204 از `connectivitycheck.gstatic.com`/`cp.cloudflare.com` +
+  fallback TCP) برای تأیید اتصال همهٔ هسته‌ها
 - `android/app/src/main/kotlin/com/takwan/takvpn/GephCore.kt` — پل Geph 5: ساخت/خواندن
   حساب بی‌نام با PoW، پیکربندی، کنترل RPC روی unix socket و پردازهٔ SOCKS5 محلی (با
   اقتباس از MLM VPN و اعتبار در سرآیند فایل)
@@ -381,6 +413,8 @@ APKها با `useLegacyPackaging = true` ساخته می‌شوند تا فای�
 - `android/app/src/main/kotlin/com/takwan/takvpn/LanternCore.kt` +
   `tool/lanternproxy/main.go` — پل و پوشش Lantern روی Radiance (GPL-3.0): اجرای پردازهٔ
   SOCKS5/HTTP با کنترل stdin و پروفایل خصوصی
+- `assets/images/mlm/` — تصاویر برنامه (Scout/رادار، سایفون، Flux، Mae، Doctor، MLM AI و
+  …) برگرفته از MLM VPN (GPL-3.0؛ Original developer: mlmvpn) برای کاشی‌های صفحهٔ اصلی
 - `assets/free/shadowmere_seed.json` — snapshot ۱۸۶ کلید `ss://` فعال Shadowmere به‌عنوان
   منبع آفلاین Outline
 - `assets/free/amnezia_seed.json` — snapshot عمومی کانفیگ‌های WireGuard/AmneziaWG آمَنِزیا
@@ -400,10 +434,10 @@ APKها با `useLegacyPackaging = true` ساخته می‌شوند تا فای�
 - `lib/screens/servers_tab.dart` — مدیریت کانفیگ‌ها، اشتراک‌ها و کانفیگ‌های رایگان
 - `lib/screens/openvpn_tab.dart` — مدیریت پروفایل‌های OpenVPN
 - `lib/screens/services_tab.dart` — هسته‌های داخلی رایگان
-  (WARP/Psiphon/Tor/Geph/URnetwork/Lantern)، منابع رایگان یکپارچه، Orbot و راهنمای
+  (WARP/سایفون توربو/Tor/Geph/URnetwork/Lantern)، منابع رایگان یکپارچه، Orbot و راهنمای
   Argo/Mask/Mami
-- `lib/screens/logs_tab.dart` — گزارش‌ها، تنظیمات، به‌روزرسانی برنامه، ارتباط با
-  سازنده و دربارهٔ برنامه/مجوزها
+- `lib/screens/logs_tab.dart` — گزارش‌ها (با کپی/اشتراک‌گذاری گزارش)، تنظیمات،
+  به‌روزرسانی برنامه، ارتباط با سازنده و دربارهٔ برنامه/مجوزها
 - `tool/make_update_json.ps1` — ساخت `update.json` از APK یکپارچه برای انتشار دستی
 - `tool/make_icons.py` + `design/` — طراحی مادر آیکون (SVG/PNG) و ساخت `mipmap-*`های
   اندروید (آیکون قدیمی گردگوشه و لایهٔ foreground آیکون adaptive)

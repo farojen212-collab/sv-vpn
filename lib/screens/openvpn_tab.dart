@@ -337,8 +337,8 @@ class _StatusCard extends StatelessWidget {
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: connected
-              ? [const Color(0xFF1A1B46), const Color(0xFF0C1428)]
-              : [const Color(0xFF141E36), const Color(0xFF0A1222)],
+              ? [const Color(0xFF23302A), const Color(0xFF1C2420)]
+              : [const Color(0xFF26252C), const Color(0xFF1C1B1F)],
         ),
         border: Border.all(
           color: connected

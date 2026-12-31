@@ -16,6 +16,15 @@ import '../utils/format.dart';
 import '../widgets/common.dart';
 import 'radar_screen.dart';
 
+// Raster art ported from MLM VPN (GPL-3.0, original developer: mlmvpn —
+// https://github.com/mlmvpn/mlmvpn_android), used with credit.
+const _mlmScoutAsset = 'assets/images/mlm/ic_app_scout.png';
+const _mlmPsiphonAsset = 'assets/images/mlm/ic_app_psiphon.png';
+const _mlmFluxAsset = 'assets/images/mlm/ic_app_flux.png';
+const _mlmMaeAsset = 'assets/images/mlm/ic_app_mae.png';
+const _mlmDoctorAsset = 'assets/images/mlm/ic_app_doctor.webp';
+const _mlmAiAsset = 'assets/images/mlm/ic_app_mlm_ai.webp';
+
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key, required this.app});
 
@@ -398,13 +407,13 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 gradient: const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xF21B2B4A), Color(0xF20A1122)],
+                  colors: [Color(0xFA2A2930), Color(0xFA1C1B1F)],
                 ),
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(28),
                 ),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: Colors.white.withValues(alpha: 0.08),
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -459,23 +468,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
-                                leading: Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(13),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topRight,
-                                      end: Alignment.bottomLeft,
-                                      colors: action.colors,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    action.icon,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
+                                leading: _ActionIcon(action: action, size: 40, radius: 13, iconSize: 20),
                                 title: Text(
                                   action.label,
                                   style: const TextStyle(
@@ -530,19 +523,30 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 : 'کدام روش کار می‌کند؟',
         icon: Icons.radar_rounded,
         colors: const [Color(0xFF4F46E5), Color(0xFF22D3EE)],
+        asset: _mlmScoutAsset,
         badgeColor: radar.running ? AppColors.warning : null,
         onTap: _openRadar,
       ),
     );
 
-    for (final kind in EmbeddedCoreKind.values) {
+    // Engine order follows MLM VPN's home grid (Psiphon, WARP, Tor, Lantern,
+    // URnetwork, Geph) with the same coloured-tile layout.
+    const engineOrder = [
+      EmbeddedCoreKind.psiphon,
+      EmbeddedCoreKind.warp,
+      EmbeddedCoreKind.tor,
+      EmbeddedCoreKind.lantern,
+      EmbeddedCoreKind.urnetwork,
+      EmbeddedCoreKind.geph,
+    ];
+    for (final kind in engineOrder) {
       final colors = switch (kind) {
-        EmbeddedCoreKind.warp => const [Color(0xFFF6821F), Color(0xFFFB923C)],
-        EmbeddedCoreKind.psiphon => const [Color(0xFF2563EB), Color(0xFF38BDF8)],
-        EmbeddedCoreKind.tor => const [Color(0xFF7C3AED), Color(0xFFA78BFA)],
-        EmbeddedCoreKind.geph => const [Color(0xFF0D9488), Color(0xFF2DD4BF)],
-        EmbeddedCoreKind.urnetwork => const [Color(0xFF4338CA), Color(0xFF818CF8)],
-        EmbeddedCoreKind.lantern => const [Color(0xFFEA580C), Color(0xFFFB923C)],
+        EmbeddedCoreKind.warp => const [Color(0xFFF6821F), Color(0xFFEA6A12)],
+        EmbeddedCoreKind.psiphon => const [Color(0xFFE5533D), Color(0xFFC93A2B)],
+        EmbeddedCoreKind.tor => const [Color(0xFFF4F1F6), Color(0xFFE4E0EA)],
+        EmbeddedCoreKind.geph => const [Color(0xFF2B2B33), Color(0xFF141418)],
+        EmbeddedCoreKind.urnetwork => const [Color(0xFF3949AB), Color(0xFF5C6BC0)],
+        EmbeddedCoreKind.lantern => const [Color(0xFF0E9FD8), Color(0xFF38B6E8)],
       };
       final icon = switch (kind) {
         EmbeddedCoreKind.warp => Icons.cloud_rounded,
@@ -570,10 +574,16 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       }
       actions.add(
         _QuickActionData(
-          label: kind.shortName,
+          label: kind == EmbeddedCoreKind.psiphon
+              ? 'سایفون توربو'
+              : kind.shortName,
           subtitle: subtitle,
           icon: icon,
           colors: colors,
+          asset: kind == EmbeddedCoreKind.psiphon ? _mlmPsiphonAsset : null,
+          iconColor: kind == EmbeddedCoreKind.tor
+              ? const Color(0xFF6B3FA0)
+              : null,
           badgeColor: badge,
           onTap: () => embedded.toggle(kind),
         ),
@@ -585,14 +595,14 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         label: 'سرورها',
         subtitle: _serverCount == 0 ? 'خالی' : '$_serverCount سرور',
         icon: Icons.dns_rounded,
-        colors: const [Color(0xFF0EA5E9), Color(0xFF22D3EE)],
+        colors: const [Color(0xFF1E88E5), Color(0xFF42A5F5)],
         onTap: () => widget.app.goTab(1),
       ),
       _QuickActionData(
         label: 'OpenVPN',
         subtitle: openvpn.isActive ? 'فعال' : 'آفلاین',
         icon: Icons.vpn_key_rounded,
-        colors: const [Color(0xFF6D28D9), Color(0xFF8B5CF6)],
+        colors: const [Color(0xFF7B1FA2), Color(0xFF9C27B0)],
         badgeColor: openvpn.isActive ? AppColors.success : null,
         onTap: () => widget.app.goTab(2),
       ),
@@ -600,7 +610,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         label: 'سرویس‌ها',
         subtitle: embedded.isConnected ? 'فعال' : 'هسته و منابع',
         icon: Icons.public_rounded,
-        colors: const [Color(0xFF0F766E), Color(0xFF2DD4BF)],
+        colors: const [Color(0xFF2E7D32), Color(0xFF43A047)],
         badgeColor: embedded.isConnected ? AppColors.success : null,
         onTap: () => widget.app.goTab(3),
       ),
@@ -608,7 +618,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         label: 'گزارش‌ها',
         subtitle: 'گزارش و پشتیبانی',
         icon: Icons.terminal_rounded,
-        colors: const [Color(0xFF334155), Color(0xFF64748B)],
+        colors: const [Color(0xFF455A64), Color(0xFF607D8B)],
         onTap: () => widget.app.goTab(4),
       ),
       _QuickActionData(
@@ -619,7 +629,8 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 ? '${fc.summary!.working} سالم'
                 : 'دریافت و تست',
         icon: Icons.auto_awesome_rounded,
-        colors: const [Color(0xFFDB2777), Color(0xFFFB7185)],
+        colors: const [Color(0xFF1E88E5), Color(0xFF9C27B0)],
+        asset: _mlmFluxAsset,
         badgeColor: fc.syncing ? AppColors.warning : null,
         onTap: _syncFree,
       ),
@@ -627,7 +638,8 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         label: 'سرور بعدی',
         subtitle: _serverCount > 1 ? 'تغییر سریع' : 'انتخاب سرور',
         icon: Icons.swap_horiz_rounded,
-        colors: const [Color(0xFF059669), Color(0xFF34D399)],
+        colors: const [Color(0xFF1E88E5), Color(0xFF64B5F6)],
+        asset: _mlmMaeAsset,
         onTap: _cycleServer,
       ),
       _QuickActionData(
@@ -636,28 +648,29 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             ? (_ping == null ? 'اندازه‌گیری' : '${_ping!.ping} ms')
             : 'نیاز به اتصال',
         icon: Icons.speed_rounded,
-        colors: const [Color(0xFFD97706), Color(0xFFFBBF24)],
+        colors: const [Color(0xFF1E88E5), Color(0xFF4FC3F7)],
+        asset: _mlmDoctorAsset,
         onTap: _quickPing,
       ),
       _QuickActionData(
         label: 'قطع کامل',
         subtitle: 'همه اتصال‌ها',
         icon: Icons.power_settings_new_rounded,
-        colors: const [Color(0xFFBE123C), Color(0xFFFB7185)],
+        colors: const [Color(0xFFC62828), Color(0xFFE53935)],
         onTap: _disconnectAll,
       ),
       _QuickActionData(
         label: 'بررسی آپدیت',
         subtitle: updates.isChecking ? 'در حال بررسی' : 'نسخه $kAppVersionName',
         icon: Icons.system_update_rounded,
-        colors: const [Color(0xFF1D4ED8), Color(0xFF60A5FA)],
+        colors: const [Color(0xFF1565C0), Color(0xFF1E88E5)],
         onTap: _checkUpdates,
       ),
       _QuickActionData(
         label: 'آپدیت خودکار',
         subtitle: fc.autoEnabled ? 'روشن' : 'خاموش',
         icon: Icons.sync_rounded,
-        colors: const [Color(0xFF0891B2), Color(0xFF22D3EE)],
+        colors: const [Color(0xFF00838F), Color(0xFF00ACC1)],
         badgeColor: fc.autoEnabled ? AppColors.success : null,
         onTap: _toggleAutoSync,
       ),
@@ -665,14 +678,14 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         label: 'پشتیبانی',
         subtitle: 'تماس با ما',
         icon: Icons.support_agent_rounded,
-        colors: const [Color(0xFFEA580C), Color(0xFFFB923C)],
+        colors: const [Color(0xFFEF6C00), Color(0xFFFB8C00)],
         onTap: _showContactDialog,
       ),
       _QuickActionData(
         label: 'گیت‌هاب',
         subtitle: 'کد منبع',
         icon: Icons.code_rounded,
-        colors: const [Color(0xFF1E293B), Color(0xFF475569)],
+        colors: const [Color(0xFF24292F), Color(0xFF30363D)],
         onTap: () => _openLink(kGithubRepoUrl),
       ),
     ]);
@@ -823,22 +836,15 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xFF2563EB), Color(0xFF22D3EE)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF2A2930), Color(0xFF1C1B1F)],
             ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.35),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),
           child: const Icon(
             Icons.shield_rounded,
-            color: Colors.white,
+            color: AppColors.primary,
             size: 26,
           ),
         ),
@@ -954,43 +960,31 @@ class _RadarEntryCard extends StatelessWidget {
           onTap: onTap,
           radius: 24,
           padding: const EdgeInsets.all(14),
-          borderColor: AppColors.cyan.withValues(alpha: 0.32),
-          gradient: LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: [
-              const Color(0xFF4F46E5).withValues(alpha: 0.26),
-              const Color(0xFF22D3EE).withValues(alpha: 0.10),
-              Colors.white.withValues(alpha: 0.02),
-            ],
+          borderColor: Colors.white.withValues(alpha: 0.08),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF26252C), Color(0xFF1C1B1F)],
           ),
           child: Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [Color(0xFF4F46E5), Color(0xFF22D3EE)],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF4F46E5).withValues(alpha: 0.45),
-                      blurRadius: 18,
-                      offset: const Offset(0, 7),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.asset(
+                  _mlmScoutAsset,
+                  width: 48,
+                  height: 48,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 48,
+                    height: 48,
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                    child: const Icon(
+                      Icons.radar_rounded,
+                      color: AppColors.primary,
+                      size: 26,
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.radar_rounded,
-                  color: Colors.white,
-                  size: 26,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1324,11 +1318,11 @@ class _HeroCard extends StatelessWidget {
     final engineColor = embeddedKind != null
         ? switch (embeddedKind) {
             EmbeddedCoreKind.warp => const Color(0xFFF6821F),
-            EmbeddedCoreKind.psiphon => const Color(0xFF38BDF8),
-            EmbeddedCoreKind.tor => const Color(0xFFA78BFA),
-            EmbeddedCoreKind.geph => const Color(0xFF2DD4BF),
-            EmbeddedCoreKind.urnetwork => const Color(0xFF818CF8),
-            EmbeddedCoreKind.lantern => const Color(0xFFFB923C),
+            EmbeddedCoreKind.psiphon => const Color(0xFFE5533D),
+            EmbeddedCoreKind.tor => const Color(0xFFC58AF9),
+            EmbeddedCoreKind.geph => const Color(0xFF81C995),
+            EmbeddedCoreKind.urnetwork => const Color(0xFF8AB4F8),
+            EmbeddedCoreKind.lantern => const Color(0xFF7DD3FC),
           }
         : AppColors.primary;
 
@@ -1352,6 +1346,11 @@ class _HeroCard extends StatelessWidget {
                 null => Icons.shield_rounded,
               }
             : Icons.shield_rounded);
+    final engineAsset =
+        (embeddedKind ?? (embeddedStarting ? embedded.kind : null)) ==
+                EmbeddedCoreKind.psiphon
+            ? _mlmPsiphonAsset
+            : null;
 
     final String engineTitle;
     if (embeddedKind != null) {
@@ -1375,42 +1374,34 @@ class _HeroCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: connected
               ? const [
-                  Color(0xFF12325F),
-                  Color(0xFF0B1B38),
-                  Color(0xFF070E1E),
+                  Color(0xFF23302A),
+                  Color(0xFF1C2420),
+                  Color(0xFF181A19),
                 ]
               : const [
-                  Color(0xFF16264A),
-                  Color(0xFF0C1630),
-                  Color(0xFF070D1B),
+                  Color(0xFF26252C),
+                  Color(0xFF1C1B1F),
+                  Color(0xFF18171B),
                 ],
         ),
         border: Border.all(
           color: connected
-              ? AppColors.primaryBright.withValues(alpha: 0.50)
-              : Colors.white.withValues(alpha: 0.14),
+              ? AppColors.success.withValues(alpha: 0.35)
+              : Colors.white.withValues(alpha: 0.07),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: (connected ? AppColors.primary : Colors.black)
-                .withValues(alpha: connected ? 0.30 : 0.34),
-            blurRadius: connected ? 48 : 28,
-            spreadRadius: connected ? 2 : 0,
-            offset: const Offset(0, 14),
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
           ),
-          if (connected)
-            BoxShadow(
-              color: AppColors.cyan.withValues(alpha: 0.10),
-              blurRadius: 30,
-              offset: const Offset(0, -4),
-            ),
         ],
       ),
       child: Column(
@@ -1420,6 +1411,7 @@ class _HeroCard extends StatelessWidget {
               Container(
                 width: 44,
                 height: 44,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(15),
                   color: engineColor.withValues(alpha: 0.16),
@@ -1427,7 +1419,14 @@ class _HeroCard extends StatelessWidget {
                     color: engineColor.withValues(alpha: 0.35),
                   ),
                 ),
-                child: Icon(engineIcon, color: engineColor, size: 23),
+                child: engineAsset != null
+                    ? Image.asset(
+                        engineAsset,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            Icon(engineIcon, color: engineColor, size: 23),
+                      )
+                    : Icon(engineIcon, color: engineColor, size: 23),
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -1468,104 +1467,69 @@ class _HeroCard extends StatelessWidget {
                 ? null
                 : onToggle,
             child: SizedBox(
-              width: 178,
-              height: 174,
+              width: 158,
+              height: 158,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  // Soft radial halo behind the button.
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOut,
-                    width: 174,
-                    height: 174,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          (connected ? AppColors.cyan : AppColors.primaryBright)
-                              .withValues(alpha: connected ? 0.28 : 0.12),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Thin outer orbit ring.
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 280),
                     curve: Curves.easeOut,
-                    width: 152,
-                    height: 152,
+                    width: 156,
+                    height: 156,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: (connected
-                              ? AppColors.primary
-                              : AppColors.primaryBright)
-                          .withValues(alpha: 0.05),
+                      color: (connected ? AppColors.success : AppColors.primary)
+                          .withValues(alpha: 0.06),
                       border: Border.all(
-                        color: (connected
-                                ? AppColors.cyan
-                                : AppColors.primaryBright)
-                            .withValues(alpha: connected ? 0.30 : 0.15),
+                        color: (connected ? AppColors.success : AppColors.primary)
+                            .withValues(alpha: 0.20),
                       ),
                     ),
                   ),
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 280),
                     curve: Curves.easeOut,
-                    width: 122,
-                    height: 122,
+                    width: 124,
+                    height: 124,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: connected
                           ? const LinearGradient(
-                              begin: Alignment.topRight,
-                              end: Alignment.bottomLeft,
-                              colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFF81C995), Color(0xFF5FAE7A)],
                             )
                           : const LinearGradient(
-                              begin: Alignment.topRight,
-                              end: Alignment.bottomLeft,
-                              colors: [Color(0xFF1E4088), Color(0xFF0F1F42)],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFF8AB4F8), Color(0xFF5F8FDB)],
                             ),
-                      border: Border.all(
-                        color: connected
-                            ? Colors.white.withValues(alpha: 0.28)
-                            : AppColors.primaryBright
-                                .withValues(alpha: 0.45),
-                        width: 1.5,
-                      ),
                       boxShadow: [
                         BoxShadow(
                           color: (connected
-                                  ? AppColors.primary
-                                  : AppColors.primaryBright)
-                              .withValues(alpha: connected ? 0.55 : 0.20),
-                          blurRadius: connected ? 38 : 24,
-                          spreadRadius: connected ? 2 : 0,
+                                  ? AppColors.success
+                                  : AppColors.primary)
+                              .withValues(alpha: 0.40),
+                          blurRadius: 28,
+                          offset: const Offset(0, 8),
                         ),
                       ],
                     ),
                     child: Center(
                       child: busy
-                          ? SizedBox(
-                              width: 42,
-                              height: 42,
+                          ? const SizedBox(
+                              width: 40,
+                              height: 40,
                               child: CircularProgressIndicator(
                                 strokeWidth: 3.2,
-                                color: connected
-                                    ? Colors.white
-                                    : AppColors.primaryBright,
+                                color: Colors.white,
                               ),
                             )
                           : Icon(
-                              connected
-                                  ? Icons.power_settings_new_rounded
-                                  : Icons.shield_outlined,
-                              size: 54,
-                              color: connected
-                                  ? Colors.white
-                                  : AppColors.primaryBright,
+                              Icons.power_settings_new_rounded,
+                              size: 50,
+                              color: Colors.white,
                             ),
                     ),
                   ),
@@ -1711,7 +1675,7 @@ class _ErrorBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.danger.withValues(alpha: 0.10),
+        color: AppColors.danger.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
       ),
@@ -1727,7 +1691,7 @@ class _ErrorBanner extends StatelessWidget {
                 fontFamily: 'Vazirmatn',
                 fontSize: 12.5,
                 height: 1.6,
-                color: Color(0xFFFECACA),
+                color: Color(0xFFF2B8C0),
               ),
             ),
           ),
@@ -1985,6 +1949,8 @@ class _QuickActionData {
     required this.icon,
     required this.colors,
     required this.onTap,
+    this.asset,
+    this.iconColor,
     this.badgeColor,
   });
 
@@ -1993,7 +1959,59 @@ class _QuickActionData {
   final IconData icon;
   final List<Color> colors;
   final VoidCallback onTap;
+  final String? asset;
+  final Color? iconColor;
   final Color? badgeColor;
+}
+
+/// Renders a quick-action image: MLM raster art when available, otherwise the
+/// Material icon on the tile's coloured gradient.
+class _ActionIcon extends StatelessWidget {
+  const _ActionIcon({
+    required this.action,
+    required this.size,
+    required this.radius,
+    required this.iconSize,
+  });
+
+  final _QuickActionData action;
+  final double size;
+  final double radius;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: action.colors,
+        ),
+      ),
+      child: Icon(
+        action.icon,
+        color: action.iconColor ?? Colors.white,
+        size: iconSize,
+      ),
+    );
+    final asset = action.asset;
+    if (asset == null) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
 }
 
 class _QuickGrid extends StatelessWidget {
@@ -2015,7 +2033,7 @@ class _QuickGrid extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: 212,
+          height: 216,
           child: PageView.builder(
             controller: controller,
             onPageChanged: onPageChanged,
@@ -2027,7 +2045,7 @@ class _QuickGrid extends StatelessWidget {
               return Column(
                 children: [
                   Expanded(child: _QuickRow(items: first)),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Expanded(child: _QuickRow(items: second)),
                 ],
               );
@@ -2088,83 +2106,73 @@ class _QuickTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: action.onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    gradient: LinearGradient(
-                      begin: Alignment.topRight,
-                      end: Alignment.bottomLeft,
-                      colors: action.colors,
+    return Semantics(
+      label: '${action.label} — ${action.subtitle}',
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: action.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.20),
+                    child: _ActionIcon(
+                      action: action,
+                      size: 64,
+                      radius: 20,
+                      iconSize: 31,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: action.colors.first.withValues(alpha: 0.38),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
                   ),
-                  child: Icon(action.icon, color: Colors.white, size: 26),
-                ),
-                if (action.badgeColor != null)
-                  Positioned(
-                    top: -2,
-                    right: -2,
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: action.badgeColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.bg,
-                          width: 2,
+                  if (action.badgeColor != null)
+                    Positioned(
+                      top: -2,
+                      right: -2,
+                      child: Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: action.badgeColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.bg,
+                            width: 2.5,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              action.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'Vazirmatn',
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                height: 1.3,
+                ],
               ),
-            ),
-            Text(
-              action.subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontSize: 9,
-                    height: 1.3,
-                  ),
-            ),
-          ],
+              const SizedBox(height: 7),
+              Text(
+                action.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Vazirmatn',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.3,
+                  color: AppColors.onSurface,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2190,11 +2198,11 @@ class _QuickSearchPill extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(99),
             gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [Color(0xCC1B2B4A), Color(0xA6101A30)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF2A2930), Color(0xFF1C1B1F)],
             ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.30),
@@ -2205,8 +2213,21 @@ class _QuickSearchPill extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.search_rounded, color: AppColors.cyan, size: 20),
-              const SizedBox(width: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Image.asset(
+                  _mlmAiAsset,
+                  width: 28,
+                  height: 28,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'جست‌وجوی سریع سرویس‌ها و ابزارها…',
@@ -2355,7 +2376,7 @@ class _NoticeCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگ‌های رایگان از منابع عمومی واقعی (Outline/Shadowmere، Mahsa NG، OpenRay، V2ray-Collector، Kingo و کانال‌های تلگرام) دریافت و با تست واقعی فیلتر می‌شوند؛ می‌توانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از هسته‌های داخلی رایگان WARP، Psiphon، Tor، Geph و Lantern (بدون حساب) و URnetwork (بعد از ساخت حساب) و «رادار اینترنت» برای پیدا کردن روش سالم روی خط خودت استفاده کنی.',
+              'SV VPN هیچ سرور یا کانفیگ رایگانِ جعلی ندارد. کانفیگ‌های رایگان از منابع عمومی واقعی (Outline/Shadowmere، Mahsa NG، OpenRay، V2ray-Collector، Kingo و کانال‌های تلگرام) دریافت و با تست واقعی فیلتر می‌شوند؛ می‌توانی کانفیگ و اشتراک واقعی خودت را هم اضافه کنی یا از هسته‌های داخلی رایگان WARP، سایفون توربو، Tor، Geph و Lantern (بدون حساب) و URnetwork (بعد از ساخت حساب) و «رادار اینترنت» برای پیدا کردن روش سالم روی خط خودت استفاده کنی.',
               style: Theme.of(context)
                   .textTheme
                   .bodySmall

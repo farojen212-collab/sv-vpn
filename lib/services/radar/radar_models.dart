@@ -705,7 +705,7 @@ const List<RadarMethodInfo> kRadarMethods = [
   ),
   RadarMethodInfo(
     id: 'psiphon',
-    title: 'Psiphon',
+    title: 'سایفون توربو',
     kind: RadarMethodKind.tunnel,
   ),
   RadarMethodInfo(

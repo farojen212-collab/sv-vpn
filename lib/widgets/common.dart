@@ -34,8 +34,8 @@ class AppCard extends StatelessWidget {
             (customFill
                 ? null
                 : const LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                     colors: [AppColors.glassTop, AppColors.glassBottom],
                   )),
         borderRadius: BorderRadius.circular(radius),
@@ -46,14 +46,9 @@ class AppCard extends StatelessWidget {
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.38),
-                  blurRadius: 24,
-                  offset: const Offset(0, 12),
-                ),
-                BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.04),
-                  blurRadius: 2,
-                  offset: const Offset(0, -1),
+                  color: Colors.black.withValues(alpha: 0.28),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
                 ),
               ],
       ),
@@ -293,7 +288,7 @@ void showAppSnack(BuildContext context, String message, {bool error = false}) {
   messenger.showSnackBar(
     SnackBar(
       duration: Duration(seconds: error ? 6 : 3),
-      backgroundColor: error ? const Color(0xFF3B1218) : AppColors.surfaceHigh,
+      backgroundColor: error ? const Color(0xFF3A1D22) : AppColors.surfaceHigh,
       content: Row(
         children: [
           Icon(

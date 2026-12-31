@@ -137,7 +137,7 @@ class _ServicesTabState extends State<ServicesTab> with WidgetsBindingObserver {
             PageHeader(
               title: 'سرویس‌های داخلی و منابع',
               subtitle:
-                  'WARP، Psiphon، Tor، Geph، URnetwork و Lantern داخل برنامه — رایگان',
+                  'WARP، سایفون توربو، Tor، Geph، URnetwork و Lantern داخل برنامه — رایگان',
               trailing: IconButton(
                 tooltip: 'بررسی دوباره نصب بودن اپها',
                 onPressed: _refreshInstalled,
@@ -241,7 +241,7 @@ class _EmbeddedCoresSection extends StatelessWidget {
         const SectionTitle(
           'هسته‌های داخلی رایگان',
           subtitle:
-              'WARP، Psiphon، Tor، Geph، URnetwork و Lantern داخل خود SV VPN اجرا می‌شوند و ترافیک دستگاه را از شبکهٔ رایگانشان عبور می‌دهند. Geph/URnetwork/Lantern فقط روی arm64-v8a هستند؛ URnetwork پس از پذیرش قوانین حساب فوری می‌سازد و Lantern حساب رایگان فوری دارد.',
+              'WARP، سایفون توربو، Tor، Geph، URnetwork و Lantern داخل خود SV VPN اجرا می‌شوند و ترافیک دستگاه را از شبکهٔ رایگانشان عبور می‌دهند. Geph روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a هستند؛ URnetwork پس از پذیرش قوانین حساب فوری می‌سازد و Lantern حساب رایگان فوری دارد.',
         ),
         ListenableBuilder(
           listenable: app.embedded,
@@ -296,11 +296,11 @@ class _EmbeddedCoreCardState extends State<_EmbeddedCoreCard> {
 
   Color get _color => switch (kind) {
         EmbeddedCoreKind.warp => const Color(0xFFF6821F),
-        EmbeddedCoreKind.psiphon => AppColors.primary,
+        EmbeddedCoreKind.psiphon => const Color(0xFFE5533D),
         EmbeddedCoreKind.tor => AppColors.accent,
-        EmbeddedCoreKind.geph => const Color(0xFF2DD4BF),
-        EmbeddedCoreKind.urnetwork => const Color(0xFF818CF8),
-        EmbeddedCoreKind.lantern => const Color(0xFFFB923C),
+        EmbeddedCoreKind.geph => AppColors.success,
+        EmbeddedCoreKind.urnetwork => AppColors.primary,
+        EmbeddedCoreKind.lantern => const Color(0xFF7DD3FC),
       };
 
   IconData get _icon => switch (kind) {
@@ -961,7 +961,7 @@ class _EmbeddedCoreCardState extends State<_EmbeddedCoreCard> {
                     child: Text(
                       emb.error ?? 'اتصال ناموفق بود.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFFFECACA),
+                            color: const Color(0xFFF2B8C0),
                             height: 1.65,
                           ),
                     ),
@@ -1046,7 +1046,7 @@ class _EmbeddedWhyCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'WARP، Psiphon، Tor و Geph شبکه‌های رایگان خودشان را از هسته‌های رسمی داخل SV VPN اجرا می‌کنند؛ Geph در بار اول یک کد حساب بی‌نام روی همین گوشی می‌سازد. URnetwork از SDK رسمی خودش (MPL-2.0) استفاده می‌کند؛ بار اول فقط بعد از پذیرش قوانین URnetwork یک حساب فوری ساخته می‌شود و عبارت بازیابی‌اش نمایش داده می‌شود (بخشی از کد این هسته با اعتبار «Original developer: mlmvpn» از MLM VPN سازگار شده است). Lantern با هستهٔ متن‌باز Radiance (GPL-3.0) داخل برنامه اجرا می‌شود و حساب رایگان فوری را خودش می‌سازد. Geph فقط روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a موجودند. طرح رایگان URnetwork سهمیهٔ دادهٔ روزانه دارد و ممکن است دسترسی به سرورهای URnetwork یا Lantern در شبکهٔ فعلی برقرار نشود؛ SV VPN هیچ سرور یا کانفیگ جعلی نمی‌سازد.',
+            'WARP، سایفون توربو، Tor و Geph شبکه‌های رایگان خودشان را از هسته‌های رسمی داخل SV VPN اجرا می‌کنند؛ WARP نردبان حامل‌های HTTP/3، HTTP/2، HTTP/2+تکه‌تکه و HTTP/2 نیمه‌پایتون را امتحان می‌کند و سایفون توربو روش‌های CDN، مستقیم و همهٔ پروتکل‌ها را، و هر دو اتصال را فقط پس از عبور داده از پروکسی داخلی «متصل» اعلام می‌کنند؛ Geph در بار اول یک کد حساب بی‌نام روی همین گوشی می‌سازد. URnetwork از SDK رسمی خودش (MPL-2.0) استفاده می‌کند؛ بار اول فقط بعد از پذیرش قوانین URnetwork یک حساب فوری ساخته می‌شود و عبارت بازیابی‌اش نمایش داده می‌شود (بخشی از کد این هسته با اعتبار «Original developer: mlmvpn» از MLM VPN سازگار شده است). Lantern با هستهٔ متن‌باز Radiance (GPL-3.0) داخل برنامه اجرا می‌شود و حساب رایگان فوری را خودش می‌سازد. Geph فقط روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a موجودند. طرح رایگان URnetwork سهمیهٔ دادهٔ روزانه دارد و ممکن است دسترسی به سرورهای URnetwork یا Lantern در شبکهٔ فعلی برقرار نشود؛ SV VPN هیچ سرور یا کانفیگ جعلی نمی‌سازد.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
           ),
           if (!embedded.cpuSupported || noCore) ...[
@@ -1236,7 +1236,7 @@ class _TorCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF123247), Color(0xFF0C1428)],
+          colors: [Color(0xFF2A2930), Color(0xFF1C1B1F)],
         ),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
       ),

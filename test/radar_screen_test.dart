@@ -204,7 +204,7 @@ void main() {
     expect(find.text('بهترین انتخاب برای اینترنت شما'), findsOneWidget);
     expect(find.text('اینترنت شما'), findsOneWidget);
     expect(find.text('WARP'), findsWidgets);
-    expect(find.text('Psiphon'), findsWidgets);
+    expect(find.text('سایفون توربو'), findsWidgets);
     expect(find.text('کار می‌کند'), findsWidgets);
     expect(find.text('ضعیف'), findsWidgets);
     expect(find.text('کامل'), findsWidgets);

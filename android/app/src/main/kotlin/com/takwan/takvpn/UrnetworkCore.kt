@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
+import android.telephony.TelephonyManager
 import android.util.Base64
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -81,6 +82,42 @@ internal object UrnetworkCore {
         "name" to accountName(context),
         "seedAvailable" to (seed(context) != null),
     )
+
+    /**
+     * The mobile network's country code (lowercase ISO-3166 alpha-2) when this
+     * phone is actually on mobile data, including while a VPN is active on top
+     * of mobile data; null on Wi-Fi-only/ethernet connections. URnetwork's SDK
+     * uses it to pick the fronting list for the local carrier.
+     */
+    fun cellularCountry(context: Context): String? = runCatching {
+        val app = context.applicationContext
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val active = cm?.activeNetwork
+        val activeCaps = active?.let { cm.getNetworkCapabilities(it) }
+        val hasCell = { caps: NetworkCapabilities? ->
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        }
+        var cellular = hasCell(activeCaps)
+        if (!cellular && activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+            // A VPN hides the underlying network in activeNetwork; inspect all
+            // networks to see whether that VPN is running over mobile data.
+            runCatching {
+                cm.allNetworks.forEach { network ->
+                    val caps = cm.getNetworkCapabilities(network)
+                    if (caps != null &&
+                        !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                        hasCell(caps)
+                    ) {
+                        cellular = true
+                    }
+                }
+            }
+        }
+        if (!cellular) return@runCatching null
+        val tm = app.getSystemService(TelephonyManager::class.java)
+        val iso = tm?.networkCountryIso?.trim()?.lowercase().orEmpty()
+        if (iso.length == 2 && iso.all { it in 'a'..'z' }) iso else null
+    }.getOrNull()
 
     /** Creates the instant free account. Call only after the user accepted URnetwork's terms. */
     fun createAccount(context: Context): Map<String, Any?> {

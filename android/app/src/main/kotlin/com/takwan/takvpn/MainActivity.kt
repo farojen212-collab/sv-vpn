@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
@@ -50,7 +51,10 @@ class MainActivity : FlutterActivity() {
                     "embeddedStatus" -> result.success(EmbeddedCores.status())
                     "embeddedStart" -> {
                         val kind = call.argument<String>("kind") ?: ""
-                        EmbeddedCores.start(kind) { map -> result.success(map) }
+                        val options = call.argument<Map<String, Any?>>("options")?.let {
+                            runCatching { JSONObject(it) }.getOrNull()
+                        } ?: JSONObject()
+                        EmbeddedCores.start(kind, options) { map -> result.success(map) }
                     }
                     "embeddedStop" -> EmbeddedCores.stop { map -> result.success(map) }
                     "urnetworkAccountInfo" ->
@@ -115,11 +119,31 @@ class MainActivity : FlutterActivity() {
                         val sha = call.argument<String>("sha256")
                         result.success(installUpdate(path, sha))
                     }
+                    "shareText" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val subject = call.argument<String>("subject") ?: "SV VPN"
+                        result.success(shareText(text, subject))
+                    }
                     else -> result.notImplemented()
                 }
             }
         // Cold start from a share sheet: keep the text until Dart consumes it.
         captureShareIntent(intent, notify = false)
+    }
+
+    private fun shareText(text: String, subject: String): Boolean {
+        if (text.isBlank()) return false
+        return try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(send, subject))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun extractSharedText(intent: Intent?): String? {

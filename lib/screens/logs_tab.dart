@@ -4,6 +4,7 @@ import 'package:sing_box/sing_box.dart';
 
 import '../app_info.dart';
 import '../app_state.dart';
+import '../services/embedded_cores_service.dart';
 import '../services/native_bridge.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
@@ -98,6 +99,36 @@ class _LogsTabState extends State<LogsTab> {
   Future<void> _copyContact(String text, String label) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) showAppSnack(context, '$label کپی شد.');
+  }
+
+  Future<void> _copyLogText(String text, String label) async {
+    if (text.trim().isEmpty) {
+      if (mounted) showAppSnack(context, 'گزارشی برای کپی وجود ندارد.', error: true);
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) showAppSnack(context, 'گزارش $label کپی شد.');
+  }
+
+  Future<void> _shareLogText(String text, String label) async {
+    if (text.trim().isEmpty) {
+      if (mounted) showAppSnack(context, 'گزارشی برای اشتراک وجود ندارد.', error: true);
+      return;
+    }
+    final ok = await NativeBridge.shareText(
+      text,
+      subject: 'SV VPN — گزارش $label',
+    );
+    if (!ok) {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) {
+        showAppSnack(
+          context,
+          'اشتراک‌گذاری ممکن نشد؛ گزارش در حافظه کپی شد.',
+          error: true,
+        );
+      }
+    }
   }
 
   Future<void> _openContactUrl(String url, String label) async {
@@ -342,7 +373,7 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (Psiphon)، کتابخانهٔ رسمی و بدون تغییر Geph 5.9.5 (libgeph.so؛ عموماً MPL-2.0 و کتابخانه‌های سطح پایین ISC)، SDK رسمی URnetwork (MPL-2.0؛ پل و کد سازگار با اعتبار «Original developer: mlmvpn» از MLM VPN) و Lantern با هستهٔ Radiance (GPL-3.0)، و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/Psiphon/Tor/Geph/URnetwork/Lantern، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. URnetwork در بار اول پس از پذیرش قوانین URnetwork حساب فوری می‌سازد و عبارت بازیابی را نمایش می‌دهد؛ Lantern حساب رایگان فوری را خود هسته می‌سازد. Geph فقط روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a هستند. کانفیگ‌های رایگان از منابع عمومی واقعی (از جمله Outline/Shadowmere، Amnezia WireGuard، Mahsa NG، OpenRay و کانال‌های تلگرامی) دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core، lyrebird، Radiance/Lantern) و Geph، توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.\n\nرابط کاربری با الهام از MLM VPN بازطراحی شده است — Original developer: mlmvpn (https://github.com/mlmvpn)',
+                  'هسته‌ها: sing-box lx 1.14.6-lx.43 (با پشتیبانی XHTTP، AmneziaWG و VLESS encryption)، OpenVPN (ics-openvpn)، هسته‌های داخلی رایگان Aether v2.5.0 (WARP؛ شامل Tor/Arti و lyrebird)، psiphon-tunnel-core (سایفون توربو)، کتابخانهٔ رسمی و بدون تغییر Geph 5.9.5 (libgeph.so؛ عموماً MPL-2.0 و کتابخانه‌های سطح پایین ISC)، SDK رسمی URnetwork (MPL-2.0؛ پل و کد سازگار با اعتبار «Original developer: mlmvpn» از MLM VPN) و Lantern با هستهٔ Radiance (GPL-3.0)، و همچنین Orbot اختیاری.\n\nاین برنامه هیچ سرور رایگان یا کانفیگ جعلی داخلی ندارد؛ اتصال با هسته‌های داخلی WARP/سایفون توربو/Tor/Geph/URnetwork/Lantern، کانفیگ و اشتراک واقعی خودت، فایل .ovpn یا Orbot برقرار می‌شود. URnetwork در بار اول پس از پذیرش قوانین URnetwork حساب فوری می‌سازد و عبارت بازیابی را نمایش می‌دهد؛ Lantern حساب رایگان فوری را خود هسته می‌سازد. Geph فقط روی arm64-v8a و armeabi-v7a و URnetwork و Lantern فقط روی arm64-v8a هستند. کانفیگ‌های رایگان از منابع عمومی واقعی (از جمله Outline/Shadowmere، Amnezia WireGuard، Mahsa NG، OpenRay و کانال‌های تلگرامی) دریافت و با تست واقعی HTTP فیلتر می‌شوند و ممکن است ناپایدار یا ناشناس باشند.\n\nبه دلیل استفاده از هسته‌های GPL/AGPL (sing-box، OpenVPN، Aether، psiphon-tunnel-core، lyrebird، Radiance/Lantern) و Geph، توزیع این برنامه تحت GPL-3.0 است. متن مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن GitHub پروژه موجود است.\n\nرابط کاربری با الهام از MLM VPN بازطراحی شده است و برخی از تصاویر برنامه (آیکون‌های سایفون، رادار/Scout، Flux، Mae، Doctor و MLM AI) از مخزن GPL-3.0 آن برداشته شده‌اند — Original developer: mlmvpn (https://github.com/mlmvpn)',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
                 ),
               ],
@@ -368,7 +399,7 @@ class _LogsTabState extends State<LogsTab> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0)، sing-box (GPL-3.0)، کتابخانهٔ رسمی Geph 5.9.5 (عموماً MPL-2.0؛ کتابخانه‌های سطح پایین ISC)، SDK رسمی URnetwork (MPL-2.0) و Lantern با هستهٔ Radiance (GPL-3.0) استفاده می‌کنند. پل‌های Kotlin/Go گف، URnetwork و Lantern با اقتباس از پروژهٔ GPL-3.0 MLM VPN ساخته شده‌اند — Original developer: mlmvpn — https://github.com/mlmvpn. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
+                  'هسته‌های داخلی از Aether v2.5.0 (AGPL-3.0؛ شامل Tor/Arti با مجوز BSD-3 و lyrebird با مجوز GPL-3.0)، psiphon-tunnel-core (GPL-3.0)، sing-box (GPL-3.0)، کتابخانهٔ رسمی Geph 5.9.5 (عموماً MPL-2.0؛ کتابخانه‌های سطح پایین ISC)، SDK رسمی URnetwork (MPL-2.0) و Lantern با هستهٔ Radiance (GPL-3.0) استفاده می‌کنند. پل‌های Kotlin/Go گف، URnetwork و Lantern، نردبان حامل‌های WARP و بخشی از تصاویر رابط کاربری با اقتباس از پروژهٔ GPL-3.0 MLM VPN ساخته شده‌اند — Original developer: mlmvpn — https://github.com/mlmvpn. متن کامل مجوزها و اعلان‌های شخص ثالث در پوشهٔ licenses مخزن پروژه قرار دارد و کد منبع همهٔ این هسته‌ها عمومی است.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.8),
                 ),
                 const SizedBox(height: 10),
@@ -504,25 +535,36 @@ class _LogsTabState extends State<LogsTab> {
             ),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          itemCount: entries.length,
-          itemBuilder: (context, index) {
-            final e = entries[index];
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: SelectableText(
-                e.plainMessage,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10.5,
-                  height: 1.5,
-                  color: _logColor(context, e.level),
-                ),
+        final export = entries.map((e) => e.plainMessage).join('\n');
+        return Column(
+          children: [
+            _LogExportBar(
+              onCopy: () => _copyLogText(export, 'sing-box'),
+              onShare: () => _shareLogText(export, 'sing-box'),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                itemCount: entries.length,
+                itemBuilder: (context, index) {
+                  final e = entries[index];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: SelectableText(
+                      e.plainMessage,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 10.5,
+                        height: 1.5,
+                        color: _logColor(context, e.level),
+                      ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         );
       },
     );
@@ -546,22 +588,33 @@ class _LogsTabState extends State<LogsTab> {
             ),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          itemCount: logs.length,
-          itemBuilder: (context, index) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: SelectableText(
-              logs[index],
-              textDirection: TextDirection.ltr,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 10.5,
-                height: 1.5,
-                color: Color(0xFFCBD5E1),
+        final export = logs.join('\n');
+        return Column(
+          children: [
+            _LogExportBar(
+              onCopy: () => _copyLogText(export, 'OpenVPN'),
+              onShare: () => _shareLogText(export, 'OpenVPN'),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                itemCount: logs.length,
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: SelectableText(
+                    logs[index],
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 10.5,
+                      height: 1.5,
+                      color: AppColors.mutedStrong,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         );
       },
     );
@@ -575,7 +628,7 @@ class _LogsTabState extends State<LogsTab> {
         if (logs.isEmpty) {
           return const Center(
             child: Text(
-              'گزارشی نیست. هنگام استفاده از WARP، Psiphon، Tor یا Geph داخلی، گزارش هسته اینجا نمایش داده می‌شود.',
+              'گزارشی نیست. هنگام استفاده از WARP، سایفون توربو، Tor، Geph، URnetwork یا Lantern داخلی، گزارش هسته اینجا نمایش داده می‌شود.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Vazirmatn',
@@ -585,24 +638,68 @@ class _LogsTabState extends State<LogsTab> {
             ),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          itemCount: logs.length,
-          itemBuilder: (context, index) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: SelectableText(
-              logs[index],
-              textDirection: TextDirection.ltr,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 10.5,
-                height: 1.5,
-                color: Color(0xFFCBD5E1),
+        final export = logs.join('\n');
+        return Column(
+          children: [
+            _LogExportBar(
+              onCopy: () => _copyLogText(
+                export,
+                widget.app.embedded.kind?.shortName ?? 'هستهٔ داخلی',
+              ),
+              onShare: () => _shareLogText(
+                export,
+                widget.app.embedded.kind?.shortName ?? 'هستهٔ داخلی',
               ),
             ),
-          ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                itemCount: logs.length,
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: SelectableText(
+                    logs[index],
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 10.5,
+                      height: 1.5,
+                      color: AppColors.mutedStrong,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// Copy / share buttons shown above a live log list.
+class _LogExportBar extends StatelessWidget {
+  const _LogExportBar({required this.onCopy, required this.onShare});
+
+  final VoidCallback onCopy;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        TextButton.icon(
+          onPressed: onCopy,
+          icon: const Icon(Icons.copy_rounded, size: 16),
+          label: const Text('کپی گزارش'),
+        ),
+        TextButton.icon(
+          onPressed: onShare,
+          icon: const Icon(Icons.ios_share_rounded, size: 16),
+          label: const Text('اشتراک‌گذاری'),
+        ),
+      ],
     );
   }
 }

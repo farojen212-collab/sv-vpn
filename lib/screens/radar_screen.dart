@@ -1154,7 +1154,7 @@ IconData _methodIcon(String id) => switch (id) {
 
 List<Color> _methodColors(String id) => switch (id) {
       'warp' => const [Color(0xFFF6821F), Color(0xFFFB923C)],
-      'psiphon' => const [Color(0xFF2563EB), Color(0xFF38BDF8)],
+      'psiphon' => const [Color(0xFFE5533D), Color(0xFFC93A2B)],
       'singbox' => const [Color(0xFF0EA5E9), Color(0xFF22D3EE)],
       'openvpn' => const [Color(0xFF6D28D9), Color(0xFF8B5CF6)],
       'urnetwork' => const [Color(0xFF4338CA), Color(0xFF818CF8)],
@@ -1257,8 +1257,8 @@ class _RadarStage extends StatelessWidget {
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
                 colors: running
-                    ? const [Color(0xFF3B82F6), Color(0xFF22D3EE)]
-                    : const [Color(0xFF1B2B4A), Color(0xFF0E1830)],
+                    ? const [Color(0xFF8AB4F8), Color(0xFF5F8FDB)]
+                    : const [Color(0xFF2A2930), Color(0xFF1C1B1F)],
               ),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.24),
@@ -1614,7 +1614,7 @@ class _StartSection extends StatelessWidget {
           child: _GradientButton(
             label: hasRun ? 'بررسی دوباره' : 'شروع بررسی',
             icon: Icons.radar_rounded,
-            colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+            colors: const [Color(0xFF8AB4F8), Color(0xFF5F8FDB)],
             onTap: onStart,
           ),
         ),
@@ -1661,7 +1661,7 @@ class _GradientButton extends StatelessWidget {
                 end: Alignment.bottomLeft,
                 colors: enabled
                     ? colors
-                    : const [Color(0xFF1B2B4A), Color(0xFF101A30)],
+                    : const [Color(0xFF2A2930), Color(0xFF1F1E23)],
               ),
               border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
               boxShadow: enabled
@@ -2771,7 +2771,7 @@ class _IntroCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'رادار یک بار خط اینترنت واقعی گوشی را بررسی می‌کند و می‌گوید کدام '
-            'روش‌های SV VPN — هسته‌های داخلی رایگان (WARP، Psiphon، Tor، Geph، '
+            'روش‌های SV VPN — هسته‌های داخلی رایگان (WARP، سایفون توربو، Tor، Geph، '
             'URnetwork، Lantern)، سرور فعال sing-box و OpenVPN — روی همین خط '
             'واقعاً داده رد می‌کنند، کدام کند یا ناپایدارند و کدام کار نمی‌کنند.',
             style: small,

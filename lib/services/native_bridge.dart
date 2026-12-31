@@ -55,6 +55,25 @@ class NativeBridge {
     }
   }
 
+  /// Opens Android's share sheet with plain [text] (used to export logs).
+  static Future<bool> shareText(
+    String text, {
+    String subject = 'SV VPN',
+  }) async {
+    if (text.trim().isEmpty) return false;
+    try {
+      return await _channel.invokeMethod<bool>('shareText', {
+            'text': text,
+            'subject': subject,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Installed app version: `{versionCode: int, versionName: String}`.
   /// `versionCode` is the base version from pubspec (without the per-ABI
   /// split offset), so it can be compared with `update.json`.
@@ -148,12 +167,18 @@ class NativeBridge {
     }
   }
 
-  /// Spawns the embedded core [kind] (`warp`, `psiphon` or `tor`). Returns
-  /// the initial status map (`ok` tells whether the process started).
-  static Future<Map<String, dynamic>?> embeddedStart(String kind) async {
+  /// Spawns the embedded core [kind] (`warp`, `psiphon`, `tor`, `geph`,
+  /// `urnetwork` or `lantern`). Returns the initial status map (`ok` tells
+  /// whether the process started). Optional [options] are forwarded to the
+  /// native side (e.g. `scan`, `protocol` and `ip` for WARP, `torCountry`).
+  static Future<Map<String, dynamic>?> embeddedStart(
+    String kind, {
+    Map<String, dynamic>? options,
+  }) async {
     try {
       return await _channel.invokeMapMethod<String, dynamic>('embeddedStart', {
         'kind': kind,
+        if (options != null && options.isNotEmpty) 'options': options,
       });
     } on PlatformException catch (e) {
       return {
